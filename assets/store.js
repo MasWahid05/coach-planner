@@ -63,6 +63,15 @@ export const store = {
     await new Promise(r => { const off = store.onUser(u => { if (u) { off(); r(); } }); });
     return user;
   },
+  // Token login untuk server pembayaran
+  async idToken() { return fb && fb.auth.currentUser ? fb.auth.currentUser.getIdToken() : null; },
+  // Baca ulang status paket (dipakai setelah pembayaran)
+  async reloadProfile() {
+    if (!hasFirebase || !user) return user;
+    const s = await fb.F.getDoc(fb.F.doc(fb.db, 'users', user.uid));
+    if (s.exists()) { const d = s.data(); user.tier = isPro(d) ? 'pro' : 'free'; user.proUntil = d.proUntil || null; emit(); }
+    return user;
+  },
   async signOut() { if (!hasFirebase) { user = null; LS.set('cp.guest', null); emit(); return; } await fb.A.signOut(fb.auth); },
 
   get isPro() { return user?.tier === 'pro'; },
