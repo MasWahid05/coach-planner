@@ -17,5 +17,5 @@ export const CONFIG = {
   waAdmin: '6281218970872',
   // Link produk Lynk.id (isi setelah produk dibuat di lynk.id). Kosong = pembeli langsung diarahkan ke WhatsApp.
   // Di Lynk.id, isi "link setelah pembelian" dengan: https://coach-planner-alpha.vercel.app/#/sudah-bayar
-  lynk: { month: '', year: '' },
+  lynk: { month: 'https://lynk.id/maswahid05/dy17v9ye7643', year: 'https://lynk.id/maswahid05/9k1e6yyrk358' },
 };
