@@ -4,6 +4,14 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
     function isAdmin() { return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)); }
+    function myEmail() { return request.auth.token.email.lower(); }
+    // Aktivasi Pro lewat email yang disiapkan admin (grants/{email}); hanya boleh mengambil masa aktif yang sama persis
+    function grantOk() {
+      return signedIn() && request.auth.token.email_verified == true
+        && exists(/databases/$(database)/documents/grants/$(myEmail()))
+        && request.resource.data.tier == 'pro'
+        && request.resource.data.proUntil == get(/databases/$(database)/documents/grants/$(myEmail())).data.until;
+    }
 
     // Profil pengguna: pemilik boleh membuat (sebagai 'free') dan membaca; paket hanya diubah admin.
     match /users/{uid} {
@@ -13,7 +21,7 @@ service cloud.firestore {
         && !('proUntil' in request.resource.data);
       allow update: if isAdmin()
         || (signedIn() && request.auth.uid == uid
-            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['tier', 'proUntil', 'proBy', 'proAt']));
+            && (grantOk() || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['tier', 'proUntil', 'proBy', 'proAt'])));
       allow list: if isAdmin();
 
       // Rencana milik pengguna
@@ -22,6 +30,23 @@ service cloud.firestore {
         allow create, update: if signedIn() && request.auth.uid == uid
           && request.resource.data.weeks is int && request.resource.data.weeks <= 104;
       }
+    }
+
+    match /grants/{email} {
+      allow read: if isAdmin() || (signedIn() && myEmail() == email);
+      allow write: if isAdmin();
+    }
+
+    // ---- Benteng Spirit Run: admin lomba (pembeli sistem) ----
+    // bsr_admins/{email}: nama lomba, alamat mesin Apps Script, masa aktif. Hanya super admin yang mengubah.
+    match /bsr_admins/{email} {
+      allow read: if isAdmin() || (signedIn() && myEmail() == email);
+      allow list, write: if isAdmin();
+    }
+    // bsr_lomba/{kode}: nama & alamat mesin untuk halaman pendaftaran publik daftar.html?lomba=kode
+    match /bsr_lomba/{kode} {
+      allow get: if true;
+      allow write: if isAdmin();
     }
 
     // Daftar admin (diisi manual lewat Console: dokumen admins/{uid})

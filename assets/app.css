@@ -250,3 +250,8 @@ table.prog tr.sel td{background:#e6f4f2}
   .print-only{display:block}
   .print-wm{text-align:center;font-weight:700;color:#0f766e;margin-top:6px}
 }
+/* langkah bayar Lynk.id → WhatsApp */
+.pay-steps{list-style:none;counter-reset:ps;padding:0;margin:8px 0 4px;display:grid;gap:12px}
+.pay-steps li{counter-increment:ps;display:grid;gap:6px;padding:14px 14px 14px 52px;border:1px solid var(--line, #e3e6ea);border-radius:14px;position:relative}
+.pay-steps li::before{content:counter(ps);position:absolute;left:14px;top:14px;width:26px;height:26px;border-radius:50%;background:var(--brand, #0f766e);color:#fff;display:grid;place-items:center;font-weight:800;font-size:.85rem}
+.pay-steps .btn{justify-self:start;margin-top:4px}

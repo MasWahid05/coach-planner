@@ -36,6 +36,15 @@ export const store = {
           const s = await F.getDoc(ref);
           if (!s.exists()) await F.setDoc(ref, { name: user.name, email: user.email, tier: 'free', createdAt: F.serverTimestamp() });
           else { const d = s.data(); user.tier = isPro(d) ? 'pro' : 'free'; user.proUntil = d.proUntil || null; }
+          // Aktivasi Pro yang disiapkan admin lewat email (setelah konfirmasi pembayaran)
+          if (user.tier !== 'pro' && u.email) {
+            const g = await F.getDoc(F.doc(fb.db, 'grants', u.email.toLowerCase())).catch(() => null);
+            const gd = g && g.exists() ? g.data() : null;
+            if (gd && gd.until > Date.now()) {
+              await F.updateDoc(ref, { tier: 'pro', proUntil: gd.until, proBy: 'grant', proAt: F.serverTimestamp() });
+              user.tier = 'pro'; user.proUntil = gd.until;
+            }
+          }
           user.admin = (await F.getDoc(F.doc(fb.db, 'admins', u.uid))).exists();
         } catch (e) { console.warn('profil', e); }
         emit(); res();
@@ -94,6 +103,22 @@ export const store = {
     const { F, db } = fb;
     const until = months > 0 ? Date.now() + months * 30.44 * 864e5 : null;
     await F.updateDoc(F.doc(db, 'users', uid), { tier: months > 0 ? 'pro' : 'free', proUntil: until, proBy: user.uid, proAt: F.serverTimestamp() });
+    if (!months) { const d = (await F.getDoc(F.doc(db, 'users', uid))).data(); if (d && d.email) await F.deleteDoc(F.doc(db, 'grants', d.email.toLowerCase())).catch(() => { }); }
+  },
+  // Aktivasi lewat email: langsung bila akun sudah ada, dan disimpan di grants/{email} untuk login pertama
+  async adminGrant(email, months) {
+    const { F, db } = fb; email = email.trim().toLowerCase();
+    const qs = await F.getDocs(F.query(F.collection(db, 'users'), F.where('email', '==', email), F.limit(5)));
+    if (!months) { await F.deleteDoc(F.doc(db, 'grants', email)); for (const d of qs.docs) await this.adminSetPro(d.id, 0); return { found: !qs.empty }; }
+    const until = Date.now() + months * 30.44 * 864e5;
+    await F.setDoc(F.doc(db, 'grants', email), { email, until, months, by: user.uid, at: F.serverTimestamp() });
+    for (const d of qs.docs) await F.updateDoc(d.ref, { tier: 'pro', proUntil: until, proBy: user.uid, proAt: F.serverTimestamp() });
+    return { found: !qs.empty };
+  },
+  async adminGrants() {
+    const { F, db } = fb; const qs = await F.getDocs(F.collection(db, 'grants'));
+    const used = new Set((await this.adminUsers()).filter(u => u.tier === 'pro').map(u => (u.email || '').toLowerCase()));
+    return qs.docs.map(d => d.data()).filter(g => g.until > Date.now() && !used.has(g.email));
   },
 };
 

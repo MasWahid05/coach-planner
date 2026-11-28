@@ -13,6 +13,9 @@ export const CONFIG = {
   authProxyHosts: ['vercel.app'],
   freePlans: 1,                // jumlah rencana untuk akun Gratis
   price: { month: 49000, year: 399000 },
-  // GANTI: nomor WhatsApp admin untuk aktivasi Pro (format 62…)
-  waAdmin: '6281234567890',
+  // Nomor WhatsApp admin untuk konfirmasi pembayaran & aktivasi Pro (format 62…)
+  waAdmin: '6281218970872',
+  // Link produk Lynk.id (isi setelah produk dibuat di lynk.id). Kosong = pembeli langsung diarahkan ke WhatsApp.
+  // Di Lynk.id, isi "link setelah pembelian" dengan: https://coach-planner-alpha.vercel.app/#/sudah-bayar
+  lynk: { month: '', year: '' },
 };

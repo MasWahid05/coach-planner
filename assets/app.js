@@ -62,7 +62,7 @@ $('#menu').addEventListener('click', e => { if (e.target.closest('a')) $('#menu'
 
 const routes = [
   [/^#?\/?$/, landing], [/^#\/#(\w+)$/, landing], [/^#\/masuk$/, masuk], [/^#\/dasbor$/, dasbor], [/^#\/baru$/, wizard],
-  [/^#\/r\/([\w-]+)$/, editor], [/^#\/harga$/, harga], [/^#\/akun$/, akun], [/^#\/admin$/, admin],
+  [/^#\/r\/([\w-]+)$/, editor], [/^#\/harga$/, harga], [/^#\/akun$/, akun], [/^#\/admin$/, admin], [/^#\/sudah-bayar$/, sudahBayar],
 ];
 let cleanup = null;
 async function route() {
@@ -172,12 +172,47 @@ function bindPricing() {
   $$('[data-bill]').forEach(b => b.onclick = () => { bill = b.dataset.bill; upd(); }); upd();
   const buy = $('#buy'); if (buy) buy.onclick = () => {
     if (!store.user) { sessionStorage.setItem('cp.next', '#/harga'); location.hash = '#/masuk'; return; }
-    const paket = bill === 'year' ? `Tahunan (${rupiah(CONFIG.price.year)})` : `Bulanan (${rupiah(CONFIG.price.month)})`;
-    const msg = `Halo, saya ingin upgrade Coach Planner Pro paket ${paket}.\nID akun: ${store.user.uid}`;
-    modal(`<h2>Upgrade ke Pro</h2><p class="muted">Pembayaran saat ini melalui konfirmasi WhatsApp. Admin akan mengirim nomor rekening/QRIS, lalu mengaktifkan Pro di akun Anda (biasanya kurang dari 1×24 jam).</p>
-      <p class="small">Paket: <b>${esc(paket)}</b><br>ID akun Anda: <code>${esc(store.user.uid)}</code></p>
-      <div class="acts"><button class="btn btn-ghost" data-close>Batal</button><a class="btn btn-primary" target="_blank" rel="noopener" href="https://wa.me/${CONFIG.waAdmin}?text=${encodeURIComponent(msg)}">Lanjut ke WhatsApp</a></div>`);
+    sessionStorage.setItem('cp.bill', bill);
+    const lynk = (CONFIG.lynk || {})[bill];
+    const paket = paketLabel(bill);
+    if (!lynk) {
+      modal(`<h2>Upgrade ke Pro</h2><p class="muted">Kirim pesan WhatsApp ke admin. Admin akan mengirim cara pembayaran, lalu mengaktifkan Pro di akun Anda (biasanya kurang dari 1×24 jam).</p>
+        <p class="small">Paket: <b>${esc(paket)}</b><br>Akun: <b>${esc(store.user.email || '')}</b></p>
+        <div class="acts"><button class="btn btn-ghost" data-close>Batal</button><a class="btn btn-primary" target="_blank" rel="noopener" href="${waHref(bill, false)}">Lanjut ke WhatsApp</a></div>`);
+      return;
+    }
+    modal(`<h2>Upgrade ke Pro</h2><p class="muted">Dua langkah singkat:</p>
+      <ol class="pay-steps"><li><b>Bayar di Lynk.id</b><span class="small muted">QRIS, e-wallet, atau transfer bank. Paket <b>${esc(paket)}</b>.</span><a class="btn btn-primary" id="pay-lynk" target="_blank" rel="noopener" href="${esc(lynk)}">Bayar di Lynk.id</a></li>
+      <li><b>Konfirmasi via WhatsApp</b><span class="small muted">Pesan otomatis berisi email akun Anda (<b>${esc(store.user.email || '')}</b>). Lampirkan bukti bayar, lalu admin mengaktifkan Pro.</span><a class="btn btn-ghost" id="pay-wa" target="_blank" rel="noopener" href="${waHref(bill, true)}">Kirim konfirmasi WhatsApp</a></li></ol>
+      <div class="acts"><button class="btn btn-ghost" data-close>Tutup</button></div>`, m => {
+      m.querySelector('#pay-lynk').addEventListener('click', () => { m.querySelector('#pay-wa').classList.replace('btn-ghost', 'btn-primary'); });
+    });
   };
+}
+function paketLabel(bill) { return bill === 'year' ? `Tahunan (${rupiah(CONFIG.price.year)})` : `Bulanan (${rupiah(CONFIG.price.month)})`; }
+function waHref(bill, paid) {
+  const u = store.user || {};
+  const id = `\n\nNama: ${u.name || '-'}\nEmail akun: ${u.email || '-'}\nID akun: ${u.uid || '-'}`;
+  const msg = paid
+    ? `Halo Kak Wahid, saya sudah membayar Coach Planner Pro paket ${paketLabel(bill)} lewat Lynk.id.${id}\n\nBukti pembayaran saya lampirkan. Mohon akun saya diaktifkan. Terima kasih.`
+    : `Halo Kak Wahid, saya ingin upgrade Coach Planner Pro paket ${paketLabel(bill)}.${id}`;
+  return `https://wa.me/${CONFIG.waAdmin}?text=${encodeURIComponent(msg)}`;
+}
+// Halaman tujuan setelah membayar di Lynk.id → langsung ke WhatsApp admin dengan pesan otomatis
+function sudahBayar() {
+  if (!store.user) { sessionStorage.setItem('cp.next', '#/sudah-bayar'); location.hash = '#/masuk'; return; }
+  const known = sessionStorage.getItem('cp.bill');
+  const draw = bill => {
+    app.innerHTML = `<div class="page"><div class="wrap card center" style="max-width:560px"><span class="eyebrow">Pembayaran</span><h1 style="font-size:clamp(1.8rem,2vw + 1rem,2.4rem)">Terima kasih! Satu langkah lagi</h1>
+      <p class="muted">Kirim konfirmasi ke WhatsApp admin supaya Pro di akun <b>${esc(store.user.email || '')}</b> segera diaktifkan. Lampirkan bukti pembayaran Lynk.id.</p>
+      ${bill ? `<p class="small">Paket: <b>${esc(paketLabel(bill))}</b> · <a href="#/sudah-bayar" id="ganti">ganti</a></p><a class="btn btn-primary" href="${waHref(bill, true)}" style="min-width:260px">Kirim konfirmasi WhatsApp</a><p class="small muted">Membuka WhatsApp otomatis…</p>`
+        : `<p class="small"><b>Paket yang Anda bayar:</b></p><div class="toolbar" style="justify-content:center"><button class="btn btn-primary" data-b="month">${esc(paketLabel('month'))}</button><button class="btn btn-primary" data-b="year">${esc(paketLabel('year'))}</button></div>`}
+      ${store.isPro ? '<p class="note small">Akun Anda sudah Pro.</p>' : ''}<p style="margin-top:18px"><a href="#/dasbor">Kembali ke rencana saya</a></p></div></div>`;
+    $$('[data-b]').forEach(x => x.onclick = () => { sessionStorage.setItem('cp.bill', x.dataset.b); draw(x.dataset.b); setTimeout(() => { location.href = waHref(x.dataset.b, true); }, 600); });
+    const g = $('#ganti'); if (g) g.onclick = e => { e.preventDefault(); sessionStorage.removeItem('cp.bill'); draw(null); };
+  };
+  draw(known);
+  if (known && !store.isPro) { const t = setTimeout(() => { if (location.hash === '#/sudah-bayar') location.href = waHref(known, true); }, 1500); cleanup = () => clearTimeout(t); }
 }
 function harga() {
   app.innerHTML = `<section class="s"><div class="wrap center"><span class="eyebrow">Harga</span><h1 style="font-size:clamp(2rem,3vw + 1rem,3rem)">Pilih paket Coach Planner</h1><p class="muted">Mulai gratis. Upgrade ke Pro saat Anda menangani lebih dari satu atlet atau tim.</p>${pricingCards()}</div></section>${footer()}`;
@@ -716,7 +751,19 @@ async function admin() {
     $('#sw').onclick = async () => { await store.signOut(); sessionStorage.setItem('cp.next', '#/admin'); location.hash = '#/masuk'; };
     return;
   }
-  app.innerHTML = `<div class="page"><div class="wrap"><div class="page-head"><div><span class="eyebrow">Admin</span><h1>Pengguna & aktivasi Pro</h1></div><input class="in" id="q" placeholder="Cari email / ID" style="max-width:280px"></div><div class="card" style="overflow-x:auto" id="ul">Memuat…</div></div></div>`;
+  app.innerHTML = `<div class="page"><div class="wrap"><div class="page-head"><div><span class="eyebrow">Admin</span><h1>Pengguna & aktivasi Pro</h1></div><input class="in" id="q" placeholder="Cari email / ID" style="max-width:280px"></div>
+    <form class="card" id="gf" style="margin-bottom:16px"><b>Aktifkan Pro lewat email pembeli</b><p class="small muted" style="margin:4px 0 10px">Ketik email Google pembeli dari pesan WhatsApp. Jika pembeli belum pernah login, Pro aktif otomatis saat ia login pertama kali.</p>
+      <div class="toolbar"><input class="in" id="ge" type="email" required placeholder="email@gmail.com" style="flex:1;min-width:220px"><button class="btn btn-primary btn-sm" data-g="1">Pro 1 bln</button><button class="btn btn-primary btn-sm" data-g="12">Pro 12 bln</button></div><div id="gl" class="small" style="margin-top:10px"></div></form>
+    <div class="card" style="overflow-x:auto" id="ul">Memuat…</div></div></div>`;
+  const drawGrants = async () => { try { const g = await store.adminGrants(); $('#gl').innerHTML = g.length ? `<b>Menunggu login pertama:</b> ${g.map(x => `<span class="badge pro" style="margin:2px">${esc(x.email)} · s.d. ${E.fmtLong(new Date(x.until))} <a href="#" data-rg="${esc(x.email)}" aria-label="Batalkan">✕</a></span>`).join(' ')}` : ''; } catch (e) { $('#gl').textContent = 'Daftar aktivasi: ' + e.message; } };
+  let gm = 1; $('#gf').addEventListener('click', e => { const x = e.target.closest('[data-g]'); if (x) gm = +x.dataset.g; });
+  $('#gf').onsubmit = async e => {
+    e.preventDefault(); const email = $('#ge').value.trim().toLowerCase(); if (!email) return;
+    if (!await confirmBox('Aktifkan Pro?', `Pro ${gm} bulan untuk ${email}?`)) return;
+    try { const r = await store.adminGrant(email, gm); toast(r.found ? 'Pro aktif di akun ' + email : 'Tersimpan. Pro aktif saat ' + email + ' login.'); $('#ge').value = ''; users = await store.adminUsers(); draw(); drawGrants(); } catch (err) { toast('Gagal: ' + err.message); }
+  };
+  $('#gl').addEventListener('click', async e => { const x = e.target.closest('[data-rg]'); if (!x) return; e.preventDefault(); try { await store.adminGrant(x.dataset.rg, 0); drawGrants(); toast('Dibatalkan'); } catch (err) { toast('Gagal: ' + err.message); } });
+  drawGrants();
   let users = [];
   const draw = () => {
     const q = $('#q').value.toLowerCase();
