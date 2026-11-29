@@ -38,14 +38,54 @@ service cloud.firestore {
     }
 
     // ---- Benteng Spirit Run: admin lomba (pembeli sistem) ----
-    // bsr_admins/{email}: nama lomba, alamat mesin Apps Script, masa aktif. Hanya super admin yang mengubah.
+    // Super admin cukup mendaftarkan email + masa aktif. Pembeli sendiri yang mengisi nama lomba, kode, dan mesin.
+    function bsrAkun() { return /databases/$(database)/documents/bsr_admins/$(myEmail()); }
+    function bsrAktif() {
+      return signedIn() && request.auth.token.email_verified == true && exists(bsrAkun())
+        && get(bsrAkun()).data.aktif == true
+        && (get(bsrAkun()).data.get('sampai', null) == null || get(bsrAkun()).data.sampai > request.time.toMillis());
+    }
+    // isi dokumen publik bsr_lomba yang ditulis pembeli: masa aktif harus sama persis dengan akunnya
+    function bsrLombaOk(kode) {
+      let d = request.resource.data;
+      let after = getAfter(bsrAkun()).data;
+      return bsrAktif()
+        && d.keys().hasOnly(['nama', 'api', 'uid', 'aktif', 'sampai'])
+        && d.uid == request.auth.uid && d.aktif == true
+        && d.sampai == get(bsrAkun()).data.get('sampai', null)
+        && d.nama is string && d.nama.size() <= 100
+        && after.lomba == kode && d.api == after.api;
+    }
+
+    // bsr_admins/{email}: nama lomba, kode, alamat mesin, masa aktif.
+    // Pembeli hanya boleh mengubah nama/kode/mesin/kontak miliknya sendiri; masa aktif & status hanya super admin.
     match /bsr_admins/{email} {
       allow read: if isAdmin() || (signedIn() && myEmail() == email);
       allow list, write: if isAdmin();
+      allow update: if signedIn() && myEmail() == email && bsrAktif()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nama', 'lomba', 'api', 'kontak', 'diubah'])
+        && request.resource.data.nama is string && request.resource.data.nama.size() <= 100
+        && request.resource.data.lomba is string && request.resource.data.lomba.size() <= 40
+        && request.resource.data.lomba.matches('^[a-z0-9]+(-[a-z0-9]+)*$')
+        && request.resource.data.api is string
+        && (request.resource.data.api == '' || request.resource.data.api.matches('^https://script[.]google[.]com/.+/exec$'))
+        && getAfter(/databases/$(database)/documents/bsr_lomba/$(request.resource.data.lomba)).data.uid == request.auth.uid;
     }
-    // bsr_lomba/{kode}: nama & alamat mesin untuk halaman pendaftaran publik daftar.html?lomba=kode
+    // bsr_lomba/{kode}: data publik halaman daftar.html?lomba=kode + masa aktif yang dibaca mesin Apps Script.
+    // Kode unik: dokumen milik pembeli lain (uid berbeda) tidak bisa ditimpa.
     match /bsr_lomba/{kode} {
       allow get: if true;
+      allow write: if isAdmin();
+      allow create: if bsrLombaOk(kode);
+      allow update: if bsrLombaOk(kode)
+        && (resource.data.get('uid', null) == request.auth.uid
+            || (resource.data.get('uid', null) == null && get(bsrAkun()).data.get('lomba', '') == kode));
+      allow delete: if signedIn() && resource.data.get('uid', null) == request.auth.uid
+        && getAfter(bsrAkun()).data.lomba != kode;
+    }
+    // bsr_umum/templat: link templat spreadsheet kosong — hanya untuk admin lomba yang aktif
+    match /bsr_umum/{id} {
+      allow get: if isAdmin() || bsrAktif();
       allow write: if isAdmin();
     }
 
