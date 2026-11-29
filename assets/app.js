@@ -173,7 +173,6 @@ function bindPricing() {
   const buy = $('#buy'); if (buy) buy.onclick = () => {
     if (!store.user) { sessionStorage.setItem('cp.next', '#/harga'); location.hash = '#/masuk'; return; }
     sessionStorage.setItem('cp.bill', bill);
-    if (CONFIG.midtrans && CONFIG.midtrans.clientKey) { bayarMidtrans(bill); return; }
     const lynk = (CONFIG.lynk || {})[bill];
     const paket = paketLabel(bill);
     if (!lynk) {
@@ -189,50 +188,6 @@ function bindPricing() {
       m.querySelector('#pay-lynk').addEventListener('click', () => { m.querySelector('#pay-wa').classList.replace('btn-ghost', 'btn-primary'); });
     });
   };
-}
-// ---------- pembayaran langsung (Midtrans Snap) ----------
-function snapJs() {
-  if (window.snap) return Promise.resolve(window.snap);
-  return new Promise((ok, no) => {
-    const sc = document.createElement('script');
-    sc.src = CONFIG.midtrans.production ? 'https://app.midtrans.com/snap/snap.js' : 'https://app.sandbox.midtrans.com/snap/snap.js';
-    sc.setAttribute('data-client-key', CONFIG.midtrans.clientKey);
-    sc.onload = () => ok(window.snap); sc.onerror = () => no(new Error('Gagal memuat halaman pembayaran. Periksa internet.'));
-    document.head.appendChild(sc);
-  });
-}
-async function bayarMidtrans(bill) {
-  const paket = paketLabel(bill);
-  const close = modal(`<h2>Upgrade ke Pro</h2><p class="muted">Paket <b>${esc(paket)}</b> untuk akun <b>${esc(store.user.email || '')}</b>.</p>
-    <p class="small muted">Bayar dengan QRIS, GoPay, ShopeePay, atau transfer virtual account bank. Pro aktif otomatis setelah pembayaran berhasil.</p>
-    ${CONFIG.midtrans.production ? '' : '<p class="note small">Mode uji coba (Sandbox): tidak ada uang sungguhan yang ditarik.</p>'}
-    <div class="acts"><button class="btn btn-ghost" data-close>Batal</button><button class="btn btn-primary" id="mt-go">Bayar ${esc(rupiah(bill === 'year' ? CONFIG.price.year : CONFIG.price.month))}</button></div>`, m => {
-    m.querySelector('#mt-go').onclick = async e => {
-      const b = e.currentTarget; b.disabled = true; b.textContent = 'Menyiapkan pembayaran…';
-      try {
-        const [snap, tok] = await Promise.all([snapJs(), store.idToken()]);
-        const r = await fetch('/api/bayar', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ produk: bill === 'year' ? 'cp-year' : 'cp-month' }) });
-        const j = await r.json().catch(() => ({}));
-        if (!r.ok || !j.token) throw new Error(j.error || 'Server pembayaran belum siap.');
-        close();
-        snap.pay(j.token, {
-          onSuccess: () => tungguPro(),
-          onPending: () => modal(`<h2>Menunggu pembayaran</h2><p class="muted">Selesaikan pembayaran sesuai petunjuk (QRIS / virtual account). Pro aktif otomatis begitu pembayaran diterima, Anda boleh menutup halaman ini.</p><div class="acts"><button class="btn btn-primary" data-close>Mengerti</button></div>`),
-          onError: () => toast('Pembayaran gagal. Silakan coba lagi.'),
-          onClose: () => toast('Pembayaran dibatalkan.'),
-        });
-      } catch (err) { b.disabled = false; b.textContent = 'Coba lagi'; toast(err.message); }
-    };
-  });
-}
-async function tungguPro() {
-  const close = modal(`<h2>Pembayaran berhasil 🎉</h2><p class="muted" id="tp-msg">Mengaktifkan Pro di akun Anda…</p><div class="acts"><button class="btn btn-primary" data-close>Tutup</button></div>`);
-  for (let i = 0; i < 20; i++) {
-    await new Promise(r => setTimeout(r, 2000));
-    const u = await store.reloadProfile().catch(() => null);
-    if (u && u.tier === 'pro') { const m = document.getElementById('tp-msg'); if (m) m.textContent = 'Pro sudah aktif. Selamat menyusun rencana tanpa batas!'; renderNav(); return; }
-  }
-  const m = document.getElementById('tp-msg'); if (m) m.textContent = 'Pembayaran diterima. Pro akan aktif dalam beberapa menit; muat ulang halaman nanti.';
 }
 function paketLabel(bill) { return bill === 'year' ? `Tahunan (${rupiah(CONFIG.price.year)})` : `Bulanan (${rupiah(CONFIG.price.month)})`; }
 function waHref(bill, paid) {

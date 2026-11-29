@@ -1,9 +1,0 @@
-{
-  "name": "coach-planner",
-  "private": true,
-  "description": "Coach Planner + server pembayaran Midtrans (Vercel Functions di folder api/)",
-  "engines": { "node": ">=18" },
-  "dependencies": {
-    "firebase-admin": "12.7.0"
-  }
-}

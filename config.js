@@ -15,11 +15,7 @@ export const CONFIG = {
   price: { month: 49000, year: 399000 },
   // Nomor WhatsApp admin untuk konfirmasi pembayaran & aktivasi Pro (format 62…)
   waAdmin: '6281218970872',
-  // Pembayaran langsung di web lewat Midtrans Snap (server: folder api/, kunci rahasia di Vercel).
-  // clientKey = Client Key dari Midtrans Dashboard › Settings › Access Keys (boleh publik).
-  // production: false = Sandbox (uji coba, uang pura-pura). Ganti true setelah akun Midtrans aktif.
-  // clientKey kosong = tombol bayar memakai cadangan di bawah (Lynk.id / WhatsApp).
-  midtrans: { clientKey: '', production: false },
-  // Cadangan bila Midtrans belum diatur
+  // Link produk Lynk.id (isi setelah produk dibuat di lynk.id). Kosong = pembeli langsung diarahkan ke WhatsApp.
+  // Di Lynk.id, isi "link setelah pembelian" dengan: https://coach-planner-alpha.vercel.app/#/sudah-bayar
   lynk: { month: 'https://lynk.id/maswahid05/dy17v9ye7643', year: 'https://lynk.id/maswahid05/9k1e6yyrk358' },
 };
