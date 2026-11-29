@@ -172,7 +172,7 @@ function bindPricing() {
   $$('[data-bill]').forEach(b => b.onclick = () => { bill = b.dataset.bill; upd(); }); upd();
   const buy = $('#buy'); if (buy) buy.onclick = () => {
     if (!store.user) { sessionStorage.setItem('cp.next', '#/harga'); location.hash = '#/masuk'; return; }
-    sessionStorage.setItem('cp.bill', bill);
+    setBill(bill);
     const lynk = (CONFIG.lynk || {})[bill];
     const paket = paketLabel(bill);
     if (!lynk) {
@@ -181,14 +181,22 @@ function bindPricing() {
         <div class="acts"><button class="btn btn-ghost" data-close>Batal</button><a class="btn btn-primary" target="_blank" rel="noopener" href="${waHref(bill, false)}">Lanjut ke WhatsApp</a></div>`);
       return;
     }
-    modal(`<h2>Upgrade ke Pro</h2><p class="muted">Dua langkah singkat:</p>
-      <ol class="pay-steps"><li><b>Bayar di Lynk.id</b><span class="small muted">QRIS, e-wallet, atau transfer bank. Paket <b>${esc(paket)}</b>.</span><a class="btn btn-primary" id="pay-lynk" target="_blank" rel="noopener" href="${esc(lynk)}">Bayar di Lynk.id</a></li>
-      <li><b>Konfirmasi via WhatsApp</b><span class="small muted">Pesan otomatis berisi email akun Anda (<b>${esc(store.user.email || '')}</b>). Lampirkan bukti bayar, lalu admin mengaktifkan Pro.</span><a class="btn btn-ghost" id="pay-wa" target="_blank" rel="noopener" href="${waHref(bill, true)}">Kirim konfirmasi WhatsApp</a></li></ol>
+    const em = store.user.email || '';
+    modal(`<h2>Upgrade ke Pro</h2><p class="muted">Paket <b>${esc(paket)}</b> · dua langkah singkat:</p>
+      <ol class="pay-steps"><li><b>Bayar di Lynk.id</b><span class="small muted">QRIS, GoPay, OVO, DANA, ShopeePay, atau transfer bank. Di kolom <b>Email</b> isi email akun ini:</span>
+        <span class="em-copy"><code>${esc(em)}</code><button type="button" class="btn btn-ghost btn-sm" id="cp-em">Salin</button></span>
+        <a class="btn btn-primary" id="pay-lynk" target="_blank" rel="noopener" href="${esc(lynk)}">Bayar ${esc(rupiah(bill === 'year' ? CONFIG.price.year : CONFIG.price.month))} di Lynk.id</a></li>
+      <li><b>Konfirmasi via WhatsApp</b><span class="small muted">Setelah bayar, kembali ke sini dan tekan tombol ini. Pesannya sudah terisi otomatis; lampirkan tangkapan layar bukti bayar. Pro aktif maksimal 1×24 jam.</span><a class="btn btn-ghost" id="pay-wa" target="_blank" rel="noopener" href="${waHref(bill, true)}">Kirim konfirmasi WhatsApp</a></li></ol>
+      <p class="small muted" style="margin:6px 0 0">Bukti bayar juga dikirim Lynk.id ke email Anda.</p>
       <div class="acts"><button class="btn btn-ghost" data-close>Tutup</button></div>`, m => {
-      m.querySelector('#pay-lynk').addEventListener('click', () => { m.querySelector('#pay-wa').classList.replace('btn-ghost', 'btn-primary'); });
+      m.querySelector('#cp-em').onclick = async () => { try { await navigator.clipboard.writeText(em); toast('Email disalin'); } catch { prompt('Salin email ini:', em); } };
+      m.querySelector('#pay-lynk').addEventListener('click', () => { store.noteCheckout(bill); m.querySelector('#pay-wa').classList.replace('btn-ghost', 'btn-primary'); });
     });
   };
 }
+// Paket yang dipilih disimpan di perangkat (halaman Lynk.id membuka tab baru), berlaku 3 hari
+function setBill(b) { try { b ? localStorage.setItem('cp.bill', JSON.stringify({ b, at: Date.now() })) : localStorage.removeItem('cp.bill'); } catch { } }
+function getBill() { try { const d = JSON.parse(localStorage.getItem('cp.bill') || 'null'); return d && Date.now() - d.at < 3 * 864e5 ? d.b : null; } catch { return null; } }
 function paketLabel(bill) { return bill === 'year' ? `Tahunan (${rupiah(CONFIG.price.year)})` : `Bulanan (${rupiah(CONFIG.price.month)})`; }
 function waHref(bill, paid) {
   const u = store.user || {};
@@ -201,15 +209,15 @@ function waHref(bill, paid) {
 // Halaman tujuan setelah membayar di Lynk.id → langsung ke WhatsApp admin dengan pesan otomatis
 function sudahBayar() {
   if (!store.user) { sessionStorage.setItem('cp.next', '#/sudah-bayar'); location.hash = '#/masuk'; return; }
-  const known = sessionStorage.getItem('cp.bill');
+  const known = getBill();
   const draw = bill => {
     app.innerHTML = `<div class="page"><div class="wrap card center" style="max-width:560px"><span class="eyebrow">Pembayaran</span><h1 style="font-size:clamp(1.8rem,2vw + 1rem,2.4rem)">Terima kasih! Satu langkah lagi</h1>
       <p class="muted">Kirim konfirmasi ke WhatsApp admin supaya Pro di akun <b>${esc(store.user.email || '')}</b> segera diaktifkan. Lampirkan bukti pembayaran Lynk.id.</p>
       ${bill ? `<p class="small">Paket: <b>${esc(paketLabel(bill))}</b> · <a href="#/sudah-bayar" id="ganti">ganti</a></p><a class="btn btn-primary" href="${waHref(bill, true)}" style="min-width:260px">Kirim konfirmasi WhatsApp</a><p class="small muted">Membuka WhatsApp otomatis…</p>`
         : `<p class="small"><b>Paket yang Anda bayar:</b></p><div class="toolbar" style="justify-content:center"><button class="btn btn-primary" data-b="month">${esc(paketLabel('month'))}</button><button class="btn btn-primary" data-b="year">${esc(paketLabel('year'))}</button></div>`}
       ${store.isPro ? '<p class="note small">Akun Anda sudah Pro.</p>' : ''}<p style="margin-top:18px"><a href="#/dasbor">Kembali ke rencana saya</a></p></div></div>`;
-    $$('[data-b]').forEach(x => x.onclick = () => { sessionStorage.setItem('cp.bill', x.dataset.b); draw(x.dataset.b); setTimeout(() => { location.href = waHref(x.dataset.b, true); }, 600); });
-    const g = $('#ganti'); if (g) g.onclick = e => { e.preventDefault(); sessionStorage.removeItem('cp.bill'); draw(null); };
+    $$('[data-b]').forEach(x => x.onclick = () => { setBill(x.dataset.b); draw(x.dataset.b); setTimeout(() => { location.href = waHref(x.dataset.b, true); }, 600); });
+    const g = $('#ganti'); if (g) g.onclick = e => { e.preventDefault(); setBill(null); draw(null); };
   };
   draw(known);
   if (known && !store.isPro) { const t = setTimeout(() => { if (location.hash === '#/sudah-bayar') location.href = waHref(known, true); }, 1500); cleanup = () => clearTimeout(t); }
@@ -768,7 +776,7 @@ async function admin() {
   const draw = () => {
     const q = $('#q').value.toLowerCase();
     $('#ul').innerHTML = `<p class="small muted" style="margin:0 0 8px">${users.length} pengguna · ${users.filter(x => x.tier === 'pro').length} Pro</p><table class="admin"><tr><th>Pengguna</th><th>Paket</th><th>Aksi</th></tr>${users.filter(u => !q || (u.email || '').toLowerCase().includes(q) || u.uid.toLowerCase().includes(q)).map(u => `<tr><td><b>${esc(u.name || '')}</b><br><span class="small muted">${esc(u.email || '')}<br><code>${esc(u.uid)}</code></span></td>
-      <td data-l="Paket"><span class="badge ${u.tier === 'pro' ? 'pro' : ''}">${u.tier === 'pro' ? 'PRO' : 'Gratis'}</span>${u.proUntil ? `<div class="small muted">s.d. ${E.fmtLong(new Date(u.proUntil))}</div>` : ''}</td>
+      <td data-l="Paket"><span class="badge ${u.tier === 'pro' ? 'pro' : ''}">${u.tier === 'pro' ? 'PRO' : 'Gratis'}</span>${u.proUntil ? `<div class="small muted">s.d. ${E.fmtLong(new Date(u.proUntil))}</div>` : ''}${u.checkout && u.tier !== 'pro' && Date.now() - u.checkout.at < 14 * 864e5 ? `<div class="small" style="color:#b45309">Klik bayar ${u.checkout.bill === 'year' ? 'Tahunan' : 'Bulanan'} · ${E.fmtLong(new Date(u.checkout.at))}</div>` : ''}</td>
       <td data-l="Aksi"><div class="toolbar"><button class="btn btn-ghost btn-sm" data-pro="${u.uid}" data-m="1">Pro 1 bln</button><button class="btn btn-ghost btn-sm" data-pro="${u.uid}" data-m="12">Pro 12 bln</button><button class="btn btn-danger btn-sm" data-pro="${u.uid}" data-m="0">Gratis</button></div></td></tr>`).join('')}</table>`;
   };
   try { users = await store.adminUsers(); draw(); } catch (e) { $('#ul').textContent = 'Gagal memuat: ' + e.message; return; }

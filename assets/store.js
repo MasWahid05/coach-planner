@@ -63,6 +63,11 @@ export const store = {
     await new Promise(r => { const off = store.onUser(u => { if (u) { off(); r(); } }); });
     return user;
   },
+  // Catat bahwa pengguna menekan "Bayar" (membantu admin mencocokkan pesanan Lynk.id)
+  async noteCheckout(bill) {
+    if (!hasFirebase || !user) return;
+    try { await fb.F.updateDoc(fb.F.doc(fb.db, 'users', user.uid), { checkout: { bill, at: Date.now() } }); } catch (e) { console.warn('checkout', e); }
+  },
   async signOut() { if (!hasFirebase) { user = null; LS.set('cp.guest', null); emit(); return; } await fb.A.signOut(fb.auth); },
 
   get isPro() { return user?.tier === 'pro'; },
