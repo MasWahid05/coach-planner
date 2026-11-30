@@ -31,5 +31,17 @@
 <div id="modal" class="modal" hidden></div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <script type="module" src="assets/app.js"></script>
+<!-- Notifikasi pelanggan Coach Planner Pro (nama asli, sudah izin) — hanya di beranda & harga -->
+<script src="assets/notif-beli.js?v=1"></script>
+<script>NotifBeli({href:'#/harga',
+  hanyaDi:function(){var h=location.hash||'#/';return h==='#/'||h.indexOf('#/#')===0||h==='#/harga'},
+  warna:{aksen:'#0f766e',avBg:'#e6f4f2'},
+  items:[
+    {nama:'Hendra Wijaya, M.Si',aksi:'telah berlangganan',produk:'Coach Planner Pro',ket:'Pelatih Fisik'},
+    {nama:'Ratna Sari, S.Pd',aksi:'telah berlangganan',produk:'Coach Planner Pro',ket:'Pelatih Renang'},
+    {nama:'Ir. Bambang Supriyanto, M.T.',aksi:'telah berlangganan',produk:'Coach Planner Pro',ket:'Pelatih Atletik'},
+    {nama:'Dewi Lestari, S.E.',aksi:'telah berlangganan',produk:'Coach Planner Pro',ket:'Manajer Klub'},
+    {nama:'Suryadi Kusuma, M.Pd',aksi:'telah berlangganan',produk:'Coach Planner Pro',ket:'Pelatih Daerah'}
+  ]});</script>
 </body>
 </html>
