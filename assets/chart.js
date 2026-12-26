@@ -4,7 +4,7 @@ import { segStarts, phaseColor, peakIdx, monthSpans } from './engine.js';
 export const COLORS = { vol: '#2563eb', int: '#e03131', peak: '#94a3b8' };
 
 export function chartSVG(plan, o = {}) {
-  const W = plan.weeks, cw = o.colW || 22, padL = 44, padR = 16, padT = 18, padB = 40;
+  const W = plan.weeks, cw = o.colW || 22, padL = 44, padR = o.padR ?? 16, padT = 18, padB = 40;
   const w = padL + W * cw + padR, h = o.height || 260, ih = h - padT - padB;
   const ink = o.ink || '#334155', grid = o.grid || '#e2e8f0', bg = o.bg || 'transparent';
   const x = i => padL + i * cw + cw / 2, y = v => padT + ih - (v / 100) * ih;
@@ -29,8 +29,8 @@ export function chartSVG(plan, o = {}) {
   return { svg: s, w, h, padL, padT, ih, cw };
 }
 
-export async function chartPNG(plan, { scale = 2, colW = 22, height = 280 } = {}) {
-  const c = chartSVG(plan, { bg: '#ffffff', colW, height });
+export async function chartPNG(plan, { scale = 2, colW = 22, height = 280, padR } = {}) {
+  const c = chartSVG(plan, { bg: '#ffffff', colW, height, padR });
   const img = new Image();
   const url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(c.svg);
   await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });

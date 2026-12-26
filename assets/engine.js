@@ -371,3 +371,10 @@ export function monthRows(plan) {
     };
   });
 }
+
+// Isian bulanan yang disarankan dari tabel Tahunan; dipakai bila kolom fokus belum diisi pelatih
+export function saranBulan(plan, m) {
+  const mid = m.start + Math.floor((m.len - 1) / 2), at = segs => segs[segAt(segs, mid)]?.label || '', G = plan.goals || {}, ambil = (a = [], n) => a.length ? Array.from({ length: Math.min(n, a.length) }, (_, i) => a[((m.no - 1) * n + i) % a.length]) : [];
+  return { focus: at(plan.targets), fisik: plan.bio.filter(b => !/teknik|taktik/i.test(b.name)).map(b => [b.name.replace(/^Latihan /, ''), at(b.segs)]).filter(x => x[1]).map(x => x.join(': ')).join('; '),
+    teknik: [...plan.bio.filter(b => /teknik|taktik/i.test(b.name)).map(b => at(b.segs)).filter(Boolean), ...new Set([...ambil(G.teknik, 1), ...ambil(G.taktik, 1)])].join('; ') };
+}
