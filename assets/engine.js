@@ -95,6 +95,14 @@ export const mondayOf = d => addDays(d, -((d.getUTCDay() + 6) % 7));
 export const weekDate = (plan, i) => addDays(parseDate(plan.start), i * 7);
 export const weekOfDate = (plan, iso) => Math.floor((parseDate(iso) - parseDate(plan.start)) / (7 * 864e5));
 export const fmtShort = d => `${d.getUTCDate()} ${BULAN[d.getUTCMonth()].slice(0, 3)}`;
+export const HARI = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
+export const todayUTC = () => { const t = new Date(); return new Date(Date.UTC(t.getFullYear(), t.getMonth(), t.getDate())); };
+export const nowWeek = plan => Math.floor((todayUTC() - parseDate(plan.start)) / (7 * 864e5));
+// Tanggal lomba: e.day = 0 (Senin) – 6 (Minggu). Rencana lama tidak punya e.day → hanya diketahui minggunya.
+export const evDate = (plan, e) => Number.isInteger(e.day) ? addDays(weekDate(plan, e.week), e.day) : null;
+export const evShort = (plan, e) => { const d = evDate(plan, e), m = weekDate(plan, e.week); return d ? fmtShort(d) : `${fmtShort(m)}–${fmtShort(addDays(m, 6))}`; };
+export const evLong = (plan, e) => { const d = evDate(plan, e); return d ? `${HARI[e.day]}, ${fmtLong(d)}` : `pekan ${evShort(plan, e)} ${addDays(weekDate(plan, e.week), 6).getUTCFullYear()}`; };
+const dayIdx = d => (d.getUTCDay() + 6) % 7;
 export const fmtLong = d => `${d.getUTCDate()} ${BULAN[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 
 // ---------- segmen ----------
@@ -156,8 +164,8 @@ export function generate(input) {
     cats: [...S.cats],
     phases, meso, bio, targets,
     longTarget: input.longTarget || '',
-    events: [{ id: rid(), week: mainW, name: input.mainName || 'Lomba utama', place: input.mainPlace || '', main: true }]
-      .concat((input.others || []).filter(o => o.date).map(o => ({ id: rid(), week: Math.floor((mondayOf(parseDate(o.date)) - start) / (7 * 864e5)), name: o.name || 'Lomba', place: o.place || '', main: false }))
+    events: [{ id: rid(), week: mainW, ...(mondayOf(mainDate).getTime() === addDays(start, mainW * 7).getTime() ? { day: dayIdx(mainDate) } : {}), name: input.mainName || 'Lomba utama', place: input.mainPlace || '', main: true }]
+      .concat((input.others || []).filter(o => o.date).map(o => ({ id: rid(), week: Math.floor((mondayOf(parseDate(o.date)) - start) / (7 * 864e5)), day: dayIdx(parseDate(o.date)), name: o.name || 'Lomba', place: o.place || '', main: false }))
         .filter(e => e.week >= 0 && e.week < weeks)),
     tests: [], camps: [],
     norms: [{ name: 'VO2max', value: '', unit: 'ml/kg/mnt' }, { name: 'Kekuatan maksimal', value: '', unit: 'kg' }, { name: 'Kecepatan', value: '', unit: 'detik' }],
@@ -249,6 +257,25 @@ export function syncToPhases(plan, oldPhaseCount = plan.phases.length) {
   });
 }
 
+// geser fase supaya fase kompetisi berakhir tepat di minggu lomba utama (sisanya transisi). false = tidak muat.
+export function alignPhases(plan, w) {
+  const old = plan.phases, n = old.length; let k = n; while (k > 0 && old[k - 1].key === 'TR') k--;
+  const need = w + 1, rest = plan.weeks - need; if (!k || need < k) return false;
+  const pre = old.slice(0, k), tr = old.slice(k); if (sum(pre.map(p => p.len)) === need) return true;
+  const ends = segs => segStarts(segs).map((s, i) => s + segs[i].len - 1), e0 = ends(old);
+  const a = split(need, pre.map(p => p.len), 1), out = pre.map((p, i) => ({ ...p, len: a[i] }));
+  if (rest > 0) {
+    if (!tr.length) out.push({ key: 'TR', label: PHASES.TR.label, len: rest });
+    else if (rest < tr.length) out.push({ ...tr[0], len: rest });
+    else { const b = split(rest, tr.map(p => p.len), 1); tr.forEach((p, i) => out.push({ ...p, len: b[i] })); }
+  }
+  plan.phases = out; const e1 = ends(out);
+  plan.tests = [...new Set(plan.tests.map(t => { const i = e0.indexOf(t); return t > 0 && i >= 0 && i < e1.length ? e1[i] : t; }))].filter(t => t < plan.weeks);
+  syncToPhases(plan, n);
+  if (rest > 0 && !tr.length) [[plan.targets, TARGET_MENENGAH[4]], ...plan.bio.map(b => [b.segs, SPORTS[plan.sport]?.bio[b.name]?.[4] || 'Pemulihan'])].forEach(([segs, l]) => { const z = segs[segs.length - 1]; if (z && !z.label) z.label = l; });
+  return true;
+}
+
 // ubah jumlah minggu total (tambah/kurangi di segmen terakhir tiap baris)
 export function resizeWeeks(plan, W) {
   W = clamp(W, 4, 104); const d = W - plan.weeks; if (!d) return;
@@ -275,15 +302,24 @@ export function periodSpans(plan) {
   plan.phases.forEach(p => { const per = PHASES[p.key]?.period || 'PERSIAPAN'; const l = out[out.length - 1]; if (l && l.name === per) l.len += p.len; else out.push({ name: per, len: p.len }); });
   return out;
 }
+export const phaseText = k => ({ PU: '#1f7a52', PK: '#4d7c0f', PRA: '#946200', KOM: '#c2410c', TR: '#2f6fd6' }[k] || '#334155'); // warna fase yang terbaca di latar putih
 export const phaseColor = p => p.color || PHASES[p.key]?.color || '#94a3b8';
 
 // ---------- program bulanan / mingguan / harian ----------
 import { template } from './templates.js';
+import { menuSet } from './menus.js';
+// bandingkan tanpa peduli urutan kunci (Firestore mengurutkan ulang kunci)
+const canon = v => Array.isArray(v) ? '[' + v.map(canon).join() + ']' : v && typeof v === 'object' ? '{' + Object.keys(v).sort().map(k => k + ':' + canon(v[k])).join() + '}' : JSON.stringify(v);
+export const defaultMenus = plan => menuSet(plan.sport);
 export function ensureExtras(plan) {
   const t = template(plan.sport, plan.cats);
   plan.goals ||= t.goals;
   plan.micro ||= t.micro;
-  plan.daily ||= t.daily;
+  // Menu per fase. Rencana lama: menu yang pernah diubah pelatih dipertahankan di semua fase; menu bawaan diganti contoh per fase.
+  if (!plan.menus) plan.menus = plan.daily && canon(plan.daily) !== canon(t.daily)
+    ? Object.fromEntries(PHASE_ORDER.map(k => [k, JSON.parse(JSON.stringify(plan.daily))])) : defaultMenus(plan);
+  { let d; PHASE_ORDER.forEach(k => { plan.menus[k] ||= (d ||= defaultMenus(plan))[k]; }); }
+  plan.log ||= {}; plan.results ||= [];
   plan.monthNotes ||= {};
   return plan;
 }

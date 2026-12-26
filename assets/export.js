@@ -1,5 +1,5 @@
 // Ekspor .xlsx berwarna (ExcelJS dari CDN, dimuat saat dibutuhkan).
-import { PHASES, PERIOD_COLORS, segStarts, monthSpans, periodSpans, weekDate, phaseColor, peakIdx, fmtLong } from './engine.js';
+import { PHASES, PERIOD_COLORS, segStarts, monthSpans, periodSpans, weekDate, phaseColor, peakIdx, fmtLong, evShort } from './engine.js';
 import { chartPNG } from './chart.js';
 import { linkedSheets } from './linked.js';
 
@@ -95,10 +95,10 @@ export async function exportXlsx(plan, { watermark }) {
   r++;
 
   // ---- Pertandingan ----
-  R.ev = r; label(r, 'Pertandingan'); ws.getRow(r).height = 90;
+  R.ev = r; label(r, 'Pertandingan'); ws.getRow(r).height = 130;
   for (let w = 0; w < W; w++) {
     const ev = plan.events.filter(e => e.week === w);
-    const txt = ev.map(e => (e.main ? '★ ' : '') + e.name + (e.place ? ` (${e.place})` : '')).join(' / ');
+    const txt = ev.map(e => (e.main ? '★ ' : '') + e.name + (e.place ? ` (${e.place})` : '') + ' · ' + evShort(plan, e)).join(' / ');
     put(r, C0 + w, C0 + w, txt, ev.length ? { rot: 90, bold: true, fill: ev.some(e => e.main) ? '#ff6b6b' : '#ffd43b', color: ev.some(e => e.main) ? '#ffffff' : '#1f2937' } : {});
   }
   r++;

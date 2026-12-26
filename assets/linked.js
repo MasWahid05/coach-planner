@@ -1,5 +1,6 @@
 // Sheet Program Bulanan / Mingguan / Harian — berumus ke sheet "Annual Plan".
-import { segStarts, segAt, monthRows, weekDate, phaseColor, peakIdx, fmtLong } from './engine.js';
+import { segStarts, segAt, monthRows, weekDate, phaseColor, peakIdx, evLong, evShort, PHASES, PHASE_ORDER } from './engine.js';
+import { logged, testSummary } from './catatan.js';
 
 export function colL(n) { let s = ''; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }
 
@@ -28,7 +29,7 @@ export function linkedSheets(wb, plan, R, C0, { fill, border, argb, watermark })
   const CNSC = { HIGH: '#ffc9c9', SEDANG: '#ffec99', LOW: '#b2f2bb', REST: '#dee2e6' };
 
   // Urutan sheet: Annual Plan, Program Bulanan, Program Mingguan, Program Harian
-  const mb = sheet('Program Bulanan'), mw = sheet('Program Mingguan'), mh = sheet('Program Harian');
+  const mb = sheet('Program Bulanan'), mw = sheet('Program Mingguan');
 
   // ===== PROGRAM MINGGUAN =====
   [11, 13, 16, 26, 14, 11, 12, 13, 10, 11, 10, 8, 8, 30].forEach((w, i) => mw.getColumn(i + 1).width = w);
@@ -59,7 +60,7 @@ export function linkedSheets(wb, plan, R, C0, { fill, border, argb, watermark })
   header(mw, WK0 - 1, ['Minggu', 'Tanggal (Senin)', 'Bulan', 'Fase', 'Mesosiklus', 'Volume %', 'Intensitas %', 'Indeks puncak', 'Total sesi', 'Total intens.', 'Beban', 'Tes', 'TC', 'Pertandingan'], '#0f766e');
   for (let w = 0; w < W; w++) {
     const r = WK0 + w, l = L(w), pi = pst.findLastIndex(s => s <= w), mi = mst.findLastIndex(s => s <= w);
-    const ev = plan.events.filter(e => e.week === w).map(e => (e.main ? '★ ' : '') + e.name + (e.place ? ` (${e.place})` : '')).join(' / ');
+    const ev = plan.events.filter(e => e.week === w).map(e => (e.main ? '★ ' : '') + e.name + (e.place ? ` (${e.place})` : '') + ' · ' + evShort(plan, e)).join(' / ');
     const rng = row => `${A}$${firstL}$${row}:${l}$${row}`;
     const vals = [
       f(`${A}${l}${R.wno}`, w + 1), weekDate(plan, w), monthOf(w).key,
@@ -80,7 +81,7 @@ export function linkedSheets(wb, plan, R, C0, { fill, border, argb, watermark })
   title(mb, 'PROGRAM LATIHAN MESOSIKLUS (BULANAN)', `${plan.title} — minggu, fase, volume, intensitas, beban, dan tes dihitung dari sheet Program Mingguan (yang berumus ke Annual Plan).`, 13);
   const main = plan.events.find(e => e.main), G = plan.goals || {};
   [[1, 3, 'TARGET PRESTASI', plan.target || '-'], [4, 6, 'STRUKTUR SIKLUS', `${W} minggu · ${rows.length} bulan · ${plan.meso.length} mesosiklus`],
-    [7, 10, 'PUNCAK PERFORMA', main ? `${main.name} — minggu ${main.week + 1} (${fmtLong(weekDate(plan, main.week))})` : '-'],
+    [7, 10, 'PUNCAK PERFORMA', main ? `${main.name} — minggu ${main.week + 1} (${evLong(plan, main)})` : '-'],
     [11, 13, 'TUJUAN FISIK & TEKNIK', [(G.fisik || []).join(', '), (G.teknik || []).join(', ')].filter(Boolean).join(' | ')]]
     .forEach(([a, b, k, v]) => { mb.mergeCells(4, a, 4, b); mb.mergeCells(5, a, 5, b); const c = mb.getCell(4, a); c.value = k; style(c, { bold: true, color: '#ffffff', fill: '#334155', h: 'center' }); const d = mb.getCell(5, a); d.value = v; style(d, { h: 'center' }); });
   mb.getRow(5).height = 42;
@@ -104,28 +105,45 @@ export function linkedSheets(wb, plan, R, C0, { fill, border, argb, watermark })
     .forEach((v, k) => { const c = mb.getCell(sr, k + 1); c.value = v; style(c, { bold: true, fill: '#fff9db', h: 'center' }); });
   mb.views = [{ state: 'frozen', ySplit: 8, showGridLines: false }];
 
-  // ===== PROGRAM HARIAN =====
-  [11, 26, 34, 18, 11, 16, 44].forEach((w, i) => mh.getColumn(i + 1).width = w);
-  title(mh, 'PROGRAM LATIHAN HARIAN (MENU SESI)', `${plan.title} — target minggu & hari diambil dari Program Mingguan dan Annual Plan. Nomor minggu (sel kuning) mengikuti Program Mingguan, boleh diganti.`, 7);
-  mh.getCell('A4').value = 'Minggu'; style(mh.getCell('A4'), { bold: true, fill: '#f1f5f9' });
-  mh.getCell('B4').value = f(`${MWs}B5`, 1); style(mh.getCell('B4'), { bold: true, fill: '#ffff00', h: 'center' });
-  [['Tanggal', `INDEX(${MC('B')},$B$4)`, 'd mmm yyyy'], ['Fase', `INDEX(${MC('D')},$B$4)`], ['Mesosiklus', `INDEX(${MC('E')},$B$4)`], ['Volume minggu', `INDEX(${MC('F')},$B$4)`, '0"%"'], ['Intensitas minggu', `INDEX(${MC('G')},$B$4)`, '0"%"']]
-    .forEach(([l, fm, fmt], i) => { const k = i + 1, r = 4 + Math.floor(k / 3), c = (k % 3) * 2 + 1; const a = mh.getCell(r, c), b = mh.getCell(r, c + 1); a.value = l; style(a, { bold: true, fill: '#f1f5f9' }); b.value = f(fm); style(b, { bold: true, fmt }); });
-  const mr = c => `${MWs}$${c}$9:$${c}$15`;
-  let r = 7;
-  plan.daily.forEach(s => {
-    const day = s.day.replace(/"/g, '');
-    mh.mergeCells(r, 1, r, 5); const t = mh.getCell(r, 1); t.value = `${s.title.toUpperCase()} — ${s.day.toUpperCase()}`; style(t, { bold: true, size: 11, color: '#ffffff', fill: '#0f766e' });
-    const tg = mh.getCell(r, 6); tg.value = 'Target hari'; style(tg, { bold: true, color: '#ffffff', fill: '#0f766e', h: 'right' });
-    const M = `MATCH("${day}",${mr('A')},0)`;
-    const tv = mh.getCell(r, 7); tv.value = f(`IFERROR(INDEX(${mr('B')},${M})&" · intensitas "&IF(INDEX(${mr('B')},${M})="REST","istirahat",ROUND(INDEX(${mr('G')},${M})*$F$5,0)&"%"),"-")`);
-    style(tv, { bold: true, fill: '#fff9db' }); mh.getRow(r).height = 22; r++;
-    header(mh, r, ['No', 'Fase sesi & komponen', 'Latihan / drill', 'Dosis', 'Intensitas', 'Istirahat', 'Petunjuk / coaching cue']); r++;
-    s.items.forEach((it, ii) => { [ii + 1, it.fase, it.latihan, it.dosis, (+it.int || 0) / 100, it.rest, it.cue].forEach((v, k) => { const c = mh.getCell(r, k + 1); c.value = v; style(c, { h: k === 0 || k === 4 ? 'center' : 'left', fmt: k === 4 ? '0%' : undefined }); }); mh.getRow(r).height = 30; r++; });
-    r++;
+  // ===== PROGRAM HARIAN — satu sheet per fase (menu berbeda tiap fase) =====
+  const daily = [];
+  PHASE_ORDER.filter(k => plan.phases.some(p => p.key === k)).forEach(key => {
+    const ws = Array.from({ length: W }, (_, w) => w).filter(w => plan.phases[segAt(plan.phases, w)].key === key), w0 = ws[0];
+    const range = plan.phases.map((p, i) => p.key === key ? `${pst[i] + 1}–${pst[i] + p.len}` : '').filter(Boolean).join(', ');
+    const mh = sheet('Harian ' + PHASES[key].label); daily.push(mh);
+    [11, 26, 34, 18, 11, 16, 44].forEach((w, i) => mh.getColumn(i + 1).width = w);
+    title(mh, 'PROGRAM LATIHAN HARIAN — ' + PHASES[key].label.toUpperCase(), `${plan.title} — berlaku minggu ${range}. Ganti nomor minggu (sel kuning) untuk melihat target minggu lain di fase ini.`, 7);
+    mh.getCell('A4').value = 'Minggu'; style(mh.getCell('A4'), { bold: true, fill: '#f1f5f9' });
+    mh.getCell('B4').value = w0 + 1; style(mh.getCell('B4'), { bold: true, fill: '#ffff00', h: 'center' });
+    [['Tanggal', 'B', weekDate(plan, w0), 'd mmm yyyy'], ['Fase', 'D', plan.phases[segAt(plan.phases, w0)].label.toUpperCase()], ['Mesosiklus', 'E', plan.meso[segAt(plan.meso, w0)].label], ['Volume minggu', 'F', plan.vol[w0], '0"%"'], ['Intensitas minggu', 'G', plan.int[w0], '0"%"']]
+      .forEach(([l, col, res, fmt], i) => { const k = i + 1, r = 4 + Math.floor(k / 3), c = (k % 3) * 2 + 1; const a = mh.getCell(r, c), b = mh.getCell(r, c + 1); a.value = l; style(a, { bold: true, fill: '#f1f5f9' }); b.value = f(`INDEX(${MC(col)},$B$4)`, res); style(b, { bold: true, fmt }); });
+    const mr = c => `${MWs}$${c}$9:$${c}$15`; // F5 = intensitas minggu
+    let r = 7;
+    (plan.menus[key] || []).forEach(s => {
+      const day = s.day.replace(/"/g, ''), d = plan.micro.find(x => x.day === s.day);
+      mh.mergeCells(r, 1, r, 5); const t = mh.getCell(r, 1); t.value = `${s.title.toUpperCase()} — ${s.day.toUpperCase()}`; style(t, { bold: true, size: 11, color: '#ffffff', fill: '#0f766e' });
+      const tg = mh.getCell(r, 6); tg.value = 'Target beban hari'; style(tg, { bold: true, color: '#ffffff', fill: '#0f766e', h: 'right' });
+      const M = `MATCH("${day}",${mr('A')},0)`, tv = mh.getCell(r, 7);
+      tv.value = f(`IFERROR(${key === 'TR' ? `IF(INDEX(${mr('B')},${M})="REST","REST","LOW")` : `INDEX(${mr('B')},${M})`}&" · "&IF(INDEX(${mr('B')},${M})="REST","istirahat",ROUND(INDEX(${mr('G')},${M})*$F$5,0)&"%"),"-")`, d ? `${key === 'TR' && d.cns !== 'REST' ? 'LOW' : d.cns} · ${d.cns === 'REST' ? 'istirahat' : Math.round(d.rel * plan.int[w0]) + '%'}` : '-');
+      style(tv, { bold: true, fill: '#fff9db' }); mh.getRow(r).height = 30; r++;
+      header(mh, r, ['No', 'Bagian sesi', 'Latihan / drill', 'Dosis', 'Usaha (% maks)', 'Istirahat', 'Petunjuk / coaching cue']); r++;
+      s.items.forEach((it, ii) => { [ii + 1, it.fase, it.latihan, it.dosis, (+it.int || 0) / 100, it.rest, it.cue].forEach((v, k) => { const c = mh.getCell(r, k + 1); c.value = v; style(c, { h: k === 0 || k === 4 ? 'center' : 'left', fmt: k === 4 ? '0%' : undefined }); }); mh.getRow(r).height = 30; r++; });
+      r++;
+    });
   });
-  // F5 = intensitas minggu, dipakai rumus target hari
-  const rest = plan.micro.filter(d => d.cns === 'REST').map(d => d.day);
-  if (rest.length) { mh.mergeCells(r, 1, r, 7); const c = mh.getCell(r, 1); c.value = `HARI ISTIRAHAT: ${rest.join(' & ').toUpperCase()} — pemulihan total (tidur 8–9 jam, hidrasi, peregangan ringan)`; style(c, { bold: true, fill: '#dee2e6' }); r++; }
-  if (watermark) [mb, mw, mh].forEach(ws => { const rr = ws.rowCount + 2; ws.getCell(rr, 1).value = 'Dibuat dengan Coach Planner — versi Gratis'; ws.getCell(rr, 1).font = { bold: true, color: { argb: 'FF0F766E' } }; });
+
+  // ===== CATATAN PELAKSANAAN (hanya bila ada isinya) =====
+  const lw = logged(plan), tests = plan.results.filter(x => x.name || x.value);
+  if (lw.length || tests.length) {
+    const mc = sheet('Catatan Pelaksanaan'); daily.push(mc);
+    [10, 16, 24, 14, 14, 14, 14, 14, 40].forEach((w, i) => mc.getColumn(i + 1).width = w);
+    title(mc, 'CATATAN PELAKSANAAN', `${plan.title} — rencana dibandingkan dengan kenyataan`, 9);
+    let r = 4; const row = v => { v.forEach((x, k) => { const c = mc.getCell(r, k + 1); c.value = x; style(c, { h: k === 8 ? 'left' : 'center', fmt: x instanceof Date ? 'd mmm yyyy' : undefined }); }); r++; };
+    const o = x => x === undefined || x === null ? '' : x;
+    if (lw.length) { header(mc, r, ['Minggu', 'Tanggal', 'Fase', 'Sesi rencana', 'Sesi nyata', 'Kehadiran %', 'Volume rencana / nyata', 'Intensitas / RPE', 'Catatan'], '#0f766e'); r++;
+      lw.forEach(w => { const l = plan.log[w]; row([w + 1, weekDate(plan, w), plan.phases[segAt(plan.phases, w)].label, sum(plan.freq[w]), o(l.sesi), o(l.hadir), `${plan.vol[w]}% / ${o(l.vol) === '' ? '–' : l.vol + '%'}`, `${plan.int[w]}% / ${o(l.rpe) === '' ? '–' : 'RPE ' + l.rpe}`, l.note || '']); }); r++; }
+    if (tests.length) { header(mc, r, ['No', 'Tanggal', 'Atlet', 'Jenis tes', 'Hasil', 'Satuan', '', '', ''], '#0f766e'); r++; tests.forEach((x, i) => row([i + 1, x.date || '', x.athlete || '', x.name || '', x.value || '', x.unit || '', '', '', '']));
+      const T = testSummary(plan).filter(t => t.n > 1); if (T.length) { r++; header(mc, r, ['', '', 'Atlet', 'Jenis tes', 'Awal', 'Terbaru', 'Perubahan', '', ''], '#334155'); r++; T.forEach(t => row(['', '', t.athlete || '', t.name, t.first, t.last, t.diff, t.baik === null ? 'tetap' : t.baik ? 'membaik' : 'menurun', ''])); } }
+  }
+  if (watermark) [mb, mw, ...daily].forEach(ws => { const rr = ws.rowCount + 2; ws.getCell(rr, 1).value = 'Dibuat dengan Coach Planner — versi Gratis'; ws.getCell(rr, 1).font = { bold: true, color: { argb: 'FF0F766E' } }; });
 }

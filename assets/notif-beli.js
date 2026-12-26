@@ -39,6 +39,7 @@
       tm = setTimeout(function () { el.classList.remove('show'); tm = setTimeout(tampil, 9000); }, 6000);
     }
     el.querySelector('.nb-x').onclick = function (e) { e.preventDefault(); e.stopPropagation(); stop = true; clearTimeout(tm); el.classList.remove('show'); try { sessionStorage.setItem(kunci, '1'); } catch (er) {} };
+    window.addEventListener('hashchange', function () { if (!boleh()) el.classList.remove('show'); });
     tm = setTimeout(tampil, o.tunda || 5000);
   };
 })();

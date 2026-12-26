@@ -1,8 +1,10 @@
 import * as E from './engine.js';
 import { chartSVG, COLORS } from './chart.js';
-import { store } from './store.js';
+import { store, extendFrom, isPro } from './store.js';
 import { CONFIG } from '../config.js';
 import { DAYS, CNS } from './templates.js';
+import { weekData, weekHTML, encodeWeek, decodeWeek, weekImage, rentang } from './week.js';
+import { catatanHTML, summaryHTML, logFields } from './catatan.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -62,7 +64,7 @@ $('#menu').addEventListener('click', e => { if (e.target.closest('a')) $('#menu'
 
 const routes = [
   [/^#?\/?$/, landing], [/^#\/#(\w+)$/, landing], [/^#\/masuk$/, masuk], [/^#\/dasbor$/, dasbor], [/^#\/baru$/, wizard],
-  [/^#\/r\/([\w-]+)$/, editor], [/^#\/harga$/, harga], [/^#\/akun$/, akun], [/^#\/admin$/, admin], [/^#\/sudah-bayar$/, sudahBayar],
+  [/^#\/r\/([\w-]+)(?:\/(minggu|catatan))?$/, editor], [/^#\/lihat\/([\w-]+)$/, lihat], [/^#\/harga$/, harga], [/^#\/akun$/, akun], [/^#\/admin$/, admin], [/^#\/sudah-bayar$/, sudahBayar],
 ];
 let cleanup = null;
 async function route() {
@@ -109,7 +111,10 @@ function landing(anchor) {
       ['M12 2l3 7h7l-5.5 4 2 7L12 16l-6.5 4 2-7L2 9h7z', 'Kalender lomba', 'Tandai lomba utama dan lomba antara, geser ke minggu lain, dan beban di sekitarnya ikut menyesuaikan.'],
       ['M4 6h16M4 12h10M4 18h7', 'Komponen biomotor', 'Kekuatan, kecepatan, daya tahan, dan teknik/taktik dengan contoh isi per cabang: atletik, renang, permainan, bela diri, raket.'],
       ['M12 3v12m0 0l-4-4m4 4l4-4M4 21h16', 'Ekspor Excel & PDF', 'File .xlsx berwarna lengkap dengan sel gabung, rumus beban, dan grafik. Atau cetak langsung ke PDF A4.'],
-      ['M5 11V7a7 7 0 0114 0v4M4 11h16v10H4z', 'Tersimpan di akun Anda', 'Masuk dengan Google, simpan banyak rencana untuk atlet dan tim yang berbeda, buka dari HP maupun laptop.']]
+      ['M5 11V7a7 7 0 0114 0v4M4 11h16v10H4z', 'Tersimpan di akun Anda', 'Masuk dengan Google, simpan banyak rencana untuk atlet dan tim yang berbeda, buka dari HP maupun laptop.'],
+      ['M4 5h16v15H4zM4 10h16M9 3v4M15 3v4M8 14h3', 'Menu harian per fase', 'Contoh sesi berbeda untuk tiap fase dan tiap cabang olahraga, dari persiapan umum sampai transisi. Tinggal disesuaikan.'],
+      ['M12 3v12M7 8l5-5 5 5M5 14v6h14v-6', 'Bagikan ke atlet', 'Program minggu ini terkirim lewat WhatsApp sebagai tautan atau gambar. Atlet tidak perlu mendaftar.'],
+      ['M4 20V10M10 20V4M16 20v-8M3 20h18', 'Catatan dan hasil tes', 'Catat sesi terlaksana, kehadiran, dan hasil tes, lalu lihat rencana berdampingan dengan kenyataan.']]
       .map(([d, t, p]) => `<div class="card feat"><div class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg></div><h3>${t}</h3><p>${p}</p></div>`).join('')}
     </div></div></section>
 
@@ -131,7 +136,7 @@ function landing(anchor) {
     ${[['Apakah sesuai teori periodisasi?', 'Pembagian fase mengikuti model periodisasi klasik (Bompa): persiapan ±65%, kompetisi ±35% sebelum lomba utama, ditutup transisi. Mesosiklus memakai pola 3 minggu naik, 1 minggu pemulihan. Semua bisa Anda ubah.'],
       ['Bisa untuk cabang olahraga apa saja?', 'Ada contoh isi untuk atletik (sprint dan jarak jauh), renang, permainan bola, bela diri, dan raket. Cabang lain memakai template umum yang labelnya bisa diganti.'],
       ['Apakah file Excel-nya bisa diedit lagi?', 'Bisa. File .xlsx dibuka di Microsoft Excel, Google Sheets, atau WPS. Baris total dan beban latihan memakai rumus.'],
-      ['Bagaimana cara membayar Pro?', 'Untuk saat ini pembayaran melalui transfer dan konfirmasi WhatsApp, lalu akun Anda diaktifkan manual. Pembayaran otomatis (QRIS/VA) sedang disiapkan.']]
+      ['Bagaimana cara membayar Pro?', 'Bayar di Lynk.id lewat QRIS, GoPay, OVO, DANA, ShopeePay, atau transfer bank. Setelah itu kirim konfirmasi lewat WhatsApp, dan Pro aktif maksimal 1×24 jam. Saat diperpanjang, sisa masa aktif ikut ditambahkan.']]
       .map(([q, a]) => `<details class="faq"><summary>${q}</summary><p>${a}</p></details>`).join('')}
   </div></section>
   ${footer()}`;
@@ -150,7 +155,7 @@ function miniSheet(p) {
 }
 
 function pricingCards() {
-  const pro = store.isPro;
+  const pro = store.isPro, renew = pro && store.proDays !== null && store.proDays <= 30;
   return `<div style="margin-top:18px"><div class="seg-toggle" role="group" aria-label="Periode tagihan"><button data-bill="month" aria-pressed="false">Bulanan</button><button data-bill="year" aria-pressed="true">Tahunan · hemat 32%</button></div></div>
   <div class="price-grid" style="text-align:left">
     <div class="card price"><h3>Gratis</h3><div class="amt">Rp0</div><p class="muted small">Untuk mencoba dan rencana satu atlet/tim.</p>
@@ -158,7 +163,7 @@ function pricingCards() {
       <a class="btn btn-ghost" href="${store.user ? '#/baru' : '#/masuk'}">${store.user ? 'Buat rencana' : 'Mulai gratis'}</a></div>
     <div class="card price pop"><h3>Pro</h3><div class="amt" id="pro-amt"></div><p class="muted small" id="pro-note"></p>
       <ul><li>Rencana tanpa batas</li><li>Ekspor Excel & PDF tanpa tanda</li><li>Duplikat rencana untuk atlet lain</li><li>Semua template cabang olahraga</li><li>Bantuan prioritas via WhatsApp</li></ul>
-      ${pro ? `<span class="btn btn-ghost" aria-disabled="true">Paket Anda saat ini</span>` : `<button class="btn btn-primary" id="buy">Upgrade ke Pro</button>`}</div>
+      ${pro && !renew ? `<span class="btn btn-ghost" aria-disabled="true">Paket Anda saat ini</span>` : `<button class="btn btn-primary" id="buy">${renew ? 'Perpanjang Pro' : 'Upgrade ke Pro'}</button>`}</div>
   </div>`;
 }
 function bindPricing() {
@@ -182,7 +187,7 @@ function bindPricing() {
       return;
     }
     const em = store.user.email || '';
-    modal(`<h2>Upgrade ke Pro</h2><p class="muted">Paket <b>${esc(paket)}</b> · dua langkah singkat:</p>
+    modal(`<h2>${store.isPro ? 'Perpanjang Pro' : 'Upgrade ke Pro'}</h2>${store.isPro ? '<p class="small muted">Sisa masa aktif Anda tidak hangus, langsung ditambahkan.</p>' : ''}<p class="muted">Paket <b>${esc(paket)}</b> · dua langkah singkat:</p>
       <ol class="pay-steps"><li><b>Bayar di Lynk.id</b><span class="small muted">QRIS, GoPay, OVO, DANA, ShopeePay, atau transfer bank. Di kolom <b>Email</b> isi email akun ini:</span>
         <span class="em-copy"><code>${esc(em)}</code><button type="button" class="btn btn-ghost btn-sm" id="cp-em">Salin</button></span>
         <a class="btn btn-primary" id="pay-lynk" target="_blank" rel="noopener" href="${esc(lynk)}">Bayar ${esc(rupiah(bill === 'year' ? CONFIG.price.year : CONFIG.price.month))} di Lynk.id</a></li>
@@ -264,16 +269,22 @@ function akun() {
   if (needLogin()) return; const u = store.user;
   app.innerHTML = `<div class="page"><div class="wrap" style="max-width:640px"><div class="page-head"><h1>Akun saya</h1></div>
     <div class="card"><p><b>${esc(u.name)}</b><br><span class="muted">${esc(u.email || 'Akun perangkat')}</span></p>
-    <p>Paket: <span class="badge ${store.isPro ? 'pro' : ''}">${store.isPro ? 'PRO' : 'Gratis'}</span>${u.proUntil ? ` <span class="small muted">berlaku sampai ${E.fmtLong(new Date(u.proUntil))}</span>` : ''}</p>
+    <p>Paket: <span class="badge ${store.isPro ? 'pro' : ''}">${store.isPro ? 'PRO' : 'Gratis'}</span>${u.proUntil ? ` <span class="small muted">${store.isPro ? 'berlaku sampai' : 'Pro berakhir'} ${E.fmtLong(new Date(u.proUntil))}</span>` : ''}</p>${proNotice()}
     <p class="small muted">ID akun: <code>${esc(u.uid)}</code></p>
     <div class="toolbar">${u.admin ? '<a class="btn btn-primary" href="#/admin">Buka Admin</a>' : ''}${store.isPro ? '' : '<a class="btn btn-primary" href="#/harga">Upgrade ke Pro</a>'}<button class="btn btn-ghost" id="out">Keluar</button></div></div></div></div>`;
   $('#out').onclick = async () => { await store.signOut(); location.hash = '#/'; };
 }
 
+// pengingat masa aktif Pro: mulai 14 hari sebelum habis, dan 60 hari setelah habis
+function proNotice() {
+  const n = store.proDays; if (n === null || n > 14 || n < -60) return '';
+  const t = E.fmtLong(new Date(store.user.proUntil));
+  return `<div class="pro-note"><span>${store.isPro ? `<b>Pro berakhir ${n <= 1 ? 'dalam 1 hari' : `${n} hari lagi`}</b> (${t}). Perpanjang sekarang, sisa harinya ikut ditambahkan.` : `<b>Pro berakhir ${t}.</b> Semua rencana Anda tetap tersimpan dan bisa dibuka.`}</span><a class="btn btn-primary btn-sm" href="#/harga">Perpanjang</a></div>`;
+}
 // ---------- dasbor ----------
 async function dasbor() {
   if (needLogin()) return;
-  app.innerHTML = `<div class="page"><div class="wrap"><div class="page-head"><div><span class="eyebrow">Dasbor</span><h1>Rencana saya</h1></div><button class="btn btn-primary" id="new">+ Rencana baru</button></div><div id="list" class="loading">Memuat rencana…</div></div></div>`;
+  app.innerHTML = `<div class="page"><div class="wrap"><div class="page-head"><div><span class="eyebrow">Dasbor</span><h1>Rencana saya</h1></div><button class="btn btn-primary" id="new">+ Rencana baru</button></div>${proNotice()}<div id="list" class="loading">Memuat rencana…</div></div></div>`;
   $('#new').onclick = newPlan;
   let list = [];
   try { list = await store.list(); } catch (e) { console.error(e); $('#list').textContent = 'Gagal memuat rencana. Periksa koneksi internet.'; return; }
@@ -286,11 +297,11 @@ async function dasbor() {
   $('#list').className = 'plans';
   $('#list').innerHTML = list.map(p => {
     const next = (p.events || []).find(e => e.main);
-    const d = next ? E.weekDate(p, next.week) : null;
+    const nw = E.nowWeek(p), ph = nw >= 0 && nw < p.weeks && p.phases ? p.phases[E.segAt(p.phases, nw)] : null;
     return `<div class="card plan-card"><a href="#/r/${p.id}" style="text-decoration:none;color:inherit"><span class="badge">${esc(p.sportName || '')}</span>
       <h3 style="margin-top:10px">${esc(p.title)}</h3><div class="muted small">${esc(p.athlete || '')} · ${p.weeks} minggu · mulai ${E.fmtLong(E.parseDate(p.start))}</div>
-      ${next ? `<div class="small" style="margin-top:6px">★ ${esc(next.name)} · minggu ${next.week + 1} (${E.fmtShort(d)})</div>` : ''}</a>
-      <div class="acts"><a class="btn btn-primary btn-sm" href="#/r/${p.id}">Buka</a><button class="btn btn-ghost btn-sm" data-dup="${p.id}">Duplikat${store.isPro ? '' : ' · Pro'}</button><button class="btn btn-danger btn-sm" data-del="${p.id}">Hapus</button></div></div>`;
+      ${next ? `<div class="small" style="margin-top:6px">★ ${esc(next.name)} · ${E.evShort(p, next)} · minggu ${next.week + 1}</div>` : ''}${ph ? `<div class="small" style="margin-top:6px">Sekarang: <b>minggu ${nw + 1}</b> · ${esc(ph.label)}</div>` : ''}</a>
+      <div class="acts"><a class="btn btn-primary btn-sm" href="#/r/${p.id}">Buka</a>${ph ? `<a class="btn btn-ghost btn-sm" href="#/r/${p.id}/minggu">Minggu ini</a>` : ''}<button class="btn btn-ghost btn-sm" data-dup="${p.id}">Duplikat${store.isPro ? '' : ' · Pro'}</button><button class="btn btn-danger btn-sm" data-del="${p.id}">Hapus</button></div></div>`;
   }).join('') + (lim.plans !== Infinity ? `<div class="card" style="display:flex;flex-direction:column;justify-content:center;gap:8px;background:var(--brand-soft);border-style:dashed"><b>${list.length}/${lim.plans} rencana (paket Gratis)</b><span class="small muted">Pro: rencana tanpa batas & ekspor tanpa tanda.</span><a class="btn btn-ghost btn-sm" href="#/harga" style="align-self:flex-start">Lihat Pro</a></div>` : '');
   $$('[data-del]').forEach(b => b.onclick = async () => {
     const p = list.find(x => x.id === b.dataset.del);
@@ -299,7 +310,7 @@ async function dasbor() {
   });
   $$('[data-dup]').forEach(b => b.onclick = async () => {
     if (!store.isPro) return paywall('Duplikat rencana adalah fitur Pro');
-    const p = await store.get(b.dataset.dup); delete p.id; delete p.createdAt; p.title += ' (salinan)';
+    const p = await store.get(b.dataset.dup); delete p.id; delete p.createdAt; delete p.log; delete p.results; p.title += ' (salinan)';
     await store.save(p); toast('Rencana diduplikat'); dasbor();
   });
 }
@@ -394,7 +405,7 @@ async function wizard() {
 }
 
 // ---------- editor ----------
-async function editor(id) {
+async function editor(id, param) {
   if (needLogin()) return;
   app.innerHTML = `<div class="loading">Memuat rencana…</div>`;
   let plan;
@@ -418,14 +429,14 @@ async function editor(id) {
         <button class="btn btn-ghost btn-sm" id="auto">Hitung ulang beban</button>
         <button class="btn btn-ghost btn-sm" id="print">Cetak / PDF</button>
         <button class="btn btn-primary btn-sm" id="xlsx">Ekspor Excel</button></div></div>
-    <div class="tabs no-print" role="tablist" aria-label="Bagian program">${[['annual', 'Tahunan'], ['bulanan', 'Bulanan'], ['mingguan', 'Mingguan'], ['harian', 'Harian']].map(([k, l], i) => `<button role="tab" data-view="${k}" aria-selected="${i === 0}">${l}</button>`).join('')}</div>
+    <div class="tabs no-print" role="tablist" aria-label="Bagian program">${[['minggu', 'Minggu ini'], ['annual', 'Tahunan'], ['bulanan', 'Bulanan'], ['mingguan', 'Mingguan'], ['harian', 'Harian'], ['catatan', 'Catatan']].map(([k, l]) => `<button role="tab" data-view="${k}" aria-selected="${k === 'annual'}">${l}</button>`).join('')}</div>
     <div id="v-other" hidden></div>
     <div id="v-annual">
     <div class="panel print-zoom"><div class="panel-head"><h2>Tabel periodisasi</h2><div class="legend">${E.PHASE_ORDER.map(k => `<span><i style="background:${E.PHASES[k].color}"></i>${E.PHASES[k].label}</span>`).join('')}</div></div>
       <p class="tip no-print" style="margin:10px 16px 0">Klik blok berwarna untuk mengubah nama/panjang, klik sel Tes/TC untuk menandai, klik baris Pertandingan untuk menambah atau menggeser lomba, ketik angka di baris volume/intensitas/frekuensi.</p>
       <div class="sheet-wrap" id="sw"></div></div>
     <div class="panel print-zoom"><div class="panel-head"><h2>Grafik volume & intensitas</h2>
-      <div class="chart-tools"><span class="tip">Seret titik untuk mengubah:</span><div class="seg-toggle" role="group" aria-label="Seri yang diubah"><button data-series="vol" aria-pressed="true">Volume</button><button data-series="int" aria-pressed="false">Intensitas</button></div></div></div>
+      <div class="chart-tools"><button class="btn btn-ghost btn-sm touch-only" id="cedit" aria-pressed="false">Ubah grafik</button><span class="tip" id="ctip">Seret titik untuk mengubah:</span><div class="seg-toggle" role="group" aria-label="Seri yang diubah"><button data-series="vol" aria-pressed="true">Volume</button><button data-series="int" aria-pressed="false">Intensitas</button></div></div></div>
       <div class="chart-box" id="cb"></div></div>
     </div>
     <div class="print-only print-wm" id="pwm"></div>
@@ -452,7 +463,7 @@ async function editor(id) {
 
   const renderSheet = () => {
     const W = plan.weeks, months = E.monthSpans(plan);
-    const nowW = Math.floor((Date.now() - E.parseDate(plan.start)) / (7 * 864e5));
+    const nowW = E.nowWeek(plan);
     let h = `<table class="sheet"><thead>
       <tr><th class="lab">Bulan</th>${months.map((m, i) => `<th class="mon ${i % 2 ? 'alt' : ''}" colspan="${m.len}">${m.len > 1 ? m.name : m.name.slice(0, 3)}${m.len > 2 ? ' ' + String(m.year).slice(2) : ''}</th>`).join('')}</tr>
       <tr><th class="lab">Tanggal (Senin)</th>${Array.from({ length: W }, (_, w) => `<th class="wk">${E.weekDate(plan, w).getUTCDate()}</th>`).join('')}</tr>
@@ -467,7 +478,7 @@ async function editor(id) {
     h += gap();
     h += `<tr><th class="lab" scope="row">Pertandingan<small>klik untuk menambah</small></th>${Array.from({ length: W }, (_, w) => {
       const ev = plan.events.filter(e => e.week === w);
-      return `<td class="ev" data-ev="${w}" title="Minggu ${w + 1}">${ev.length ? ev.map(e => `<span class="chip ${e.main ? 'main' : ''}" data-eid="${e.id}">${e.main ? '★ ' : ''}${esc(e.name)}</span>`).join('') : '<span class="add" aria-hidden="true">+</span>'}</td>`;
+      return `<td class="ev" data-ev="${w}" title="Minggu ${w + 1}">${ev.length ? ev.map(e => `<span class="chip ${e.main ? 'main' : ''}" data-eid="${e.id}" title="${esc(e.name)} · ${esc(E.evLong(plan, e))}">${e.main ? '★ ' : ''}${esc(e.name)}</span>`).join('') : '<span class="add" aria-hidden="true">+</span>'}</td>`;
     }).join('')}</tr>`;
     h += segRow('Target jangka menengah', plan.targets, 'targets', (g, i) => ({ bg: SOFT[i % SOFT.length] }), 'tall');
     h += gap();
@@ -493,7 +504,7 @@ async function editor(id) {
   };
   let chartGeom;
   const renderChart = () => { const c = chartSVG(plan, { colW: 34, height: 280 }); chartGeom = c; $('#cb').innerHTML = c.svg; };
-  let view = 'annual', selWeek = Math.max(0, Math.min(plan.weeks - 1, Math.floor((Date.now() - E.parseDate(plan.start)) / (7 * 864e5))));
+  let view = 'annual', selWeek = Math.max(0, Math.min(plan.weeks - 1, E.nowWeek(plan)));
   const renderAll = () => { renderHead(); renderSheet(); renderChart(); if (view !== 'annual') renderOther(); };
 
   // --- tab Bulanan / Mingguan / Harian (semua terhubung ke data Tahunan) ---
@@ -514,7 +525,7 @@ async function editor(id) {
         ${rows.map(m => { const p = `monthNotes.${m.key}`; return `<tr><td>${m.no}</td><td><b>${m.name}</b><br><small>${m.year}</small></td><td>W${m.start + 1}–W${m.end + 1}<br><small>${m.meso.join(', ')}</small></td>
           <td><span class="ph" style="background:${E.phaseColor(plan.phases[E.segAt(plan.phases, m.start)])}">${esc(m.phase)}</span></td><td class="n">${m.vol}%</td><td class="n">${m.int}%</td><td class="n">${m.load}</td>
           <td><textarea class="in" rows="2" data-p="${p}.focus">${esc(m.note.focus || '')}</textarea></td><td><textarea class="in" rows="3" data-p="${p}.fisik">${esc(m.note.fisik || '')}</textarea></td><td><textarea class="in" rows="3" data-p="${p}.teknik">${esc(m.note.teknik || '')}</textarea></td>
-          <td><small>${[m.tests.length ? 'Tes: W' + m.tests.join(', W') : '', m.camps.length ? 'TC: W' + m.camps.join(', W') : '', ...m.events.map(e => (e.main ? '★ ' : '● ') + e.name)].filter(Boolean).map(esc).join('<br>') || '—'}</small><textarea class="in" rows="2" placeholder="Agenda lain" data-p="${p}.agenda">${esc(m.note.agenda || '')}</textarea></td></tr>`; }).join('')}
+          <td><small>${[m.tests.length ? 'Tes: W' + m.tests.join(', W') : '', m.camps.length ? 'TC: W' + m.camps.join(', W') : '', ...m.events.map(e => (e.main ? '★ ' : '● ') + e.name + ' · ' + E.evShort(plan, e))].filter(Boolean).map(esc).join('<br>') || '—'}</small><textarea class="in" rows="2" placeholder="Agenda lain" data-p="${p}.agenda">${esc(m.note.agenda || '')}</textarea></td></tr>`; }).join('')}
         </tbody></table></div></div>`;
     } else if (view === 'mingguan') {
       const w = selWeek;
@@ -526,25 +537,53 @@ async function editor(id) {
           <td><input class="in n" type="number" min="0" max="120" data-p="micro.${i}.rel" data-kind="pct" value="${Math.round(d.rel * 100)}" style="width:90px"> %</td><td class="n" data-dayt="${i}"><b>${d.cns === 'REST' ? 'Istirahat' : Math.round(plan.int[w] * d.rel) + '%'}</b></td></tr>`).join('')}
         </tbody></table></div></div>
         <div class="panel"><div class="panel-head"><h2>Program mingguan (${plan.weeks} minggu)</h2><span class="tip">Diambil dari tab Tahunan — ubah di sana.</span></div><div class="sheet-wrap" style="max-height:60vh"><table class="prog"><thead><tr><th>Minggu</th><th>Tanggal</th><th>Fase</th><th>Meso</th><th>Vol</th><th>Int</th><th>Puncak</th><th>Sesi</th><th>Beban</th><th>Tes/TC</th><th>Lomba</th></tr></thead><tbody>
-        ${Array.from({ length: plan.weeks }, (_, k) => `<tr class="${k === w ? 'sel' : ''}"><td class="n"><b>${k + 1}</b></td><td>${E.fmtShort(E.weekDate(plan, k))}</td><td><span class="ph" style="background:${E.phaseColor(phaseOf(k))}">${esc(phaseOf(k).label)}</span></td><td>${esc(mesoOf(k).label)}</td><td class="n">${plan.vol[k]}%</td><td class="n">${plan.int[k]}%</td><td class="n">${E.peakIdx(plan, k)}</td><td class="n">${E.sum(plan.freq[k])}</td><td class="n">${E.weekLoad(plan, k)}</td><td>${[plan.tests.includes(k) ? 'Tes' : '', plan.camps.includes(k) ? 'TC' : ''].filter(Boolean).join(', ')}</td><td>${plan.events.filter(e => e.week === k).map(e => (e.main ? '★ ' : '') + esc(e.name)).join(' / ')}</td></tr>`).join('')}
+        ${Array.from({ length: plan.weeks }, (_, k) => `<tr class="${k === w ? 'sel' : ''}"><td class="n"><b>${k + 1}</b></td><td>${E.fmtShort(E.weekDate(plan, k))}</td><td><span class="ph" style="background:${E.phaseColor(phaseOf(k))}">${esc(phaseOf(k).label)}</span></td><td>${esc(mesoOf(k).label)}</td><td class="n">${plan.vol[k]}%</td><td class="n">${plan.int[k]}%</td><td class="n">${E.peakIdx(plan, k)}</td><td class="n">${E.sum(plan.freq[k])}</td><td class="n">${E.weekLoad(plan, k)}</td><td>${[plan.tests.includes(k) ? 'Tes' : '', plan.camps.includes(k) ? 'TC' : ''].filter(Boolean).join(', ')}</td><td>${plan.events.filter(e => e.week === k).map(e => (e.main ? '★ ' : '') + esc(e.name) + ' · ' + E.evShort(plan, e)).join(' / ')}</td></tr>`).join('')}
         </tbody></table></div></div>`;
     } else if (view === 'harian') {
-      const w = selWeek, dm = Object.fromEntries(plan.micro.map(d => [d.day, d]));
-      vo.innerHTML = `<div class="panel"><div class="panel-head"><h2>Program harian</h2><label class="tip" style="display:flex;gap:8px;align-items:center">Untuk <select class="in" id="selw" style="min-height:36px;width:auto">${weekOpts(w)}</select></label></div>
-        <div style="padding:12px 16px">${linkNote(`Minggu ${w + 1} (${E.fmtLong(E.weekDate(plan, w))}) · ${esc(phaseOf(w).label)} · ${esc(mesoOf(w).label)} · volume ${plan.vol[w]}% · intensitas ${plan.int[w]}% — dari tab Tahunan. Target harian dari mikrosiklus (tab Mingguan).`)}
-        <button class="btn btn-ghost btn-sm" id="adds">+ Tambah sesi</button></div></div>
-        ${plan.daily.map((s, si) => { const d = dm[s.day]; const tgt = d ? (d.cns === 'REST' ? 'Istirahat' : Math.round(plan.int[w] * d.rel) + '%') : '—'; return `<div class="panel"><div class="panel-head" style="gap:8px">
-          <input class="in" style="flex:1;min-width:200px;font-weight:700" data-p="daily.${si}.title" value="${esc(s.title)}" aria-label="Judul sesi">
-          <select class="in" style="width:auto" data-p="daily.${si}.day" data-rerender aria-label="Hari">${dayOpts(s.day)}</select>
-          <span class="tip">${d ? cnsBadge(d.cns) : ''} target intensitas <b>${tgt}</b></span>
+      const w = selWeek, dm = Object.fromEntries(plan.micro.map(d => [d.day, d])), ph = phaseOf(w), key = ph.key, st = E.segStarts(plan.phases);
+      const rng = plan.phases.map((p, i) => p.key === key ? `${st[i] + 1}–${st[i] + p.len}` : '').filter(Boolean).join(', ');
+      vo.innerHTML = `<div class="panel"><div class="panel-head"><h2>Menu harian · <span style="color:${E.phaseText(key)}">${esc(E.PHASES[key].label)}</span></h2><label class="tip" style="display:flex;gap:8px;align-items:center;max-width:100%">Untuk <select class="in" id="selw" style="min-height:36px;width:auto;min-width:0">${weekOpts(w)}</select></label></div>
+        <div style="padding:12px 16px"><p style="margin:0 0 8px"><b>Menu ini berlaku untuk minggu ${rng}.</b> Fase lain punya menunya sendiri; pilih minggu di fase itu untuk mengubahnya.</p>
+        ${linkNote(`Minggu ${w + 1} (${E.fmtLong(E.weekDate(plan, w))}) · ${esc(mesoOf(w).label)} · volume ${plan.vol[w]}% · intensitas ${plan.int[w]}%. Target beban hari dari tab Mingguan; kolom Usaha adalah persen dari kemampuan maksimal untuk tiap latihan.`)}
+        <button class="btn btn-ghost btn-sm" id="adds">+ Tambah sesi</button> <button class="btn btn-ghost btn-sm" id="resetm">Pakai contoh bawaan fase ini</button></div></div>
+        ${plan.menus[key].map((s, si) => { const d = dm[s.day], pre = `menus.${key}.${si}`; const tgt = d ? (d.cns === 'REST' ? 'Istirahat' : Math.round(plan.int[w] * d.rel) + '%') : '—'; return `<div class="panel"><div class="panel-head" style="gap:8px">
+          <input class="in" style="flex:1;min-width:200px;font-weight:700" data-p="${pre}.title" value="${esc(s.title)}" aria-label="Judul sesi">
+          <select class="in" style="width:auto" data-p="${pre}.day" data-rerender aria-label="Hari">${dayOpts(s.day)}</select>
+          <span class="tip">${d ? cnsBadge(key === 'TR' && d.cns !== 'REST' ? 'LOW' : d.cns) : ''} target beban <b>${tgt}</b></span>
           <button class="btn btn-danger btn-sm" data-dels="${si}">Hapus sesi</button></div>
-          <div class="sheet-wrap"><table class="prog"><thead><tr><th>No</th><th style="min-width:150px">Fase sesi</th><th style="min-width:220px">Latihan / drill</th><th style="min-width:110px">Dosis</th><th>Int. %</th><th style="min-width:90px">Istirahat</th><th style="min-width:200px">Petunjuk / coaching cue</th><th></th></tr></thead><tbody>
-          ${s.items.map((it, ii) => `<tr><td class="n">${ii + 1}</td>${['fase', 'latihan', 'dosis'].map(k => `<td><input class="in" data-p="daily.${si}.items.${ii}.${k}" value="${esc(it[k])}"></td>`).join('')}
-            <td><input class="in n" type="number" min="0" max="110" data-p="daily.${si}.items.${ii}.int" data-kind="num" value="${it.int}" style="width:72px"></td>
-            ${['rest', 'cue'].map(k => `<td><input class="in" data-p="daily.${si}.items.${ii}.${k}" value="${esc(it[k])}"></td>`).join('')}
-            <td><button class="btn btn-ghost btn-icon" data-deli="${si}.${ii}" aria-label="Hapus baris">×</button></td></tr>`).join('')}
-          </tbody></table></div><div style="padding:10px 16px"><button class="btn btn-ghost btn-sm" data-addi="${si}">+ Tambah baris</button></div></div>`; }).join('')}`;
-    }
+          <div class="sheet-wrap"><table class="prog menuh"><thead><tr><th>No</th><th style="min-width:150px">Bagian sesi</th><th style="min-width:220px">Latihan / drill</th><th style="min-width:110px">Dosis</th><th>Usaha %</th><th style="min-width:90px">Istirahat</th><th style="min-width:200px">Petunjuk / coaching cue</th><th></th></tr></thead><tbody>
+          ${s.items.map((it, ii) => { const c = (k, l, x = '') => `<td data-l="${l}"><input class="in" data-p="${pre}.items.${ii}.${k}" value="${esc(it[k])}" aria-label="${l} ${ii + 1}" ${x}></td>`; return `<tr><td class="n">${ii + 1}</td>${c('fase', 'Bagian')}${c('latihan', 'Latihan')}${c('dosis', 'Dosis')}${c('int', 'Usaha %', 'type="number" min="0" max="110" data-kind="num"')}${c('rest', 'Istirahat')}${c('cue', 'Petunjuk')}
+            <td class="del"><button class="btn btn-ghost btn-icon" data-deli="${si}.${ii}" aria-label="Hapus baris">×</button></td></tr>`; }).join('')}
+          </tbody></table></div><div style="padding:10px 16px"><button class="btn btn-ghost btn-sm" data-addi="${si}">+ Tambah baris</button></div></div>`; }).join('') || '<div class="card muted">Belum ada sesi di fase ini.</div>'}`;
+    } else if (view === 'minggu') {
+      const w = selWeek, nw = E.nowWeek(plan);
+      const ket = nw < 0 ? `Program dimulai ${E.fmtLong(E.parseDate(plan.start))}.` : nw >= plan.weeks ? 'Program ini sudah selesai.' : w === nw ? 'Minggu berjalan' : `<button class="linkish" id="wnow">Kembali ke minggu berjalan (${nw + 1})</button>`;
+      vo.innerHTML = `<div class="panel wk"><div class="wk-nav"><button class="btn btn-ghost btn-icon" id="wprev" aria-label="Minggu sebelumnya" ${w ? '' : 'disabled'}>◀</button><div><h2>Minggu ${w + 1} <small>dari ${plan.weeks}</small></h2><span class="tip">${rentang(E.weekDate(plan, w))} · ${ket}</span></div><button class="btn btn-ghost btn-icon" id="wnext" aria-label="Minggu berikutnya" ${w < plan.weeks - 1 ? '' : 'disabled'}>▶</button></div>
+        ${weekHTML(weekData(plan, w))}
+        <div class="wk-acts no-print"><button class="btn btn-primary" id="share">Bagikan ke atlet</button><button class="btn btn-ghost" id="tomenu">Ubah menu</button></div></div>
+        <div class="panel no-print"><div class="panel-head"><h2>Catat pelaksanaan minggu ${w + 1}</h2></div><div style="padding:14px 16px">${logFields(plan, w)}</div></div>`;
+    } else if (view === 'catatan') { vo.innerHTML = catatanHTML(plan, selWeek, weekOpts(selWeek)); showLog(); }
+  }
+  function showLog() { const c = $('#lc'); if (c) c.scrollLeft = Math.max(0, 44 + selWeek * 30 - c.clientWidth / 2); }
+  function drawSum() { $('#cat-sum').innerHTML = summaryHTML(plan); showLog(); }
+  // --- bagikan program satu minggu ---
+  async function shareWeek() {
+    const d = weekData(plan, selWeek), brand = store.limits().watermark, url = location.origin + '/#/lihat/' + await encodeWeek(d, brand);
+    const text = `Program latihan minggu ${d.w} (${rentang(E.parseDate(d.start))})\n${plan.title}`;
+    modal(`<h2>Bagikan ke atlet</h2><p class="muted">Program minggu ${d.w} dikirim seperti keadaannya sekarang. Kalau nanti Anda ubah, bagikan lagi.</p>
+      <div class="share-acts"><a class="btn btn-primary" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(text + '\n' + url)}">Kirim tautan lewat WhatsApp</a><button class="btn btn-ghost" id="sh-img">Kirim sebagai gambar</button><button class="btn btn-ghost" id="sh-copy">Salin tautan</button><a class="btn btn-ghost" target="_blank" rel="noopener" href="${url}">Lihat seperti atlet</a></div>
+      <p class="small muted" style="margin:14px 0 0">Siapa pun yang punya tautan bisa membacanya, tetapi tidak bisa mengubah rencana Anda. Catatan pelaksanaan dan hasil tes tidak ikut dikirim.</p>
+      <div class="acts"><button class="btn btn-ghost" data-close>Tutup</button></div>`, m => {
+      let img; const siap = weekImage(d, brand).then(b => img = new File([b], `program-minggu-${d.w}.png`, { type: 'image/png' })); siap.catch(() => { });
+      m.querySelector('#sh-copy').onclick = async () => { try { await navigator.clipboard.writeText(url); toast('Tautan disalin'); } catch { prompt('Salin tautan ini:', url); } };
+      m.querySelector('#sh-img').onclick = async () => {
+        try {
+          if (!img) await siap;
+          if (matchMedia('(pointer:coarse)').matches && navigator.canShare?.({ files: [img] })) { await navigator.share({ files: [img], text }); return; }
+          const a = document.createElement('a'); a.href = URL.createObjectURL(img); a.download = img.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('Gambar terunduh. Kirim dari galeri atau folder unduhan.');
+        } catch (e) { if (e.name !== 'AbortError') { console.error(e); toast('Gagal membuat gambar: ' + e.message); } }
+      };
+    });
   }
   const setPath = (obj, path, val) => { const ks = path.split('.'); let o = obj; for (let i = 0; i < ks.length - 1; i++) o = (o[ks[i]] ??= {}); o[ks[ks.length - 1]] = val; };
   let otherSnap = false;
@@ -556,22 +595,37 @@ async function editor(id) {
     if (k === 'lines') v = v.split('\n').map(s => s.trim()).filter(Boolean);
     else if (k === 'pct') v = E.clamp(+v || 0, 0, 150) / 100;
     else if (k === 'num') v = E.clamp(+v || 0, 0, 120);
+    else if (k === 'opt') v = v === '' ? '' : E.clamp(+v || 0, +t.min, +t.max);
     setPath(plan, p, v); persist();
     if (k === 'pct') { const i = +p.split('.')[1]; const d = plan.micro[i]; const c = vo.querySelector(`[data-dayt="${i}"]`); if (c) c.innerHTML = `<b>${d.cns === 'REST' ? 'Istirahat' : Math.round(plan.int[selWeek] * d.rel) + '%'}</b>`; }
   });
-  vo.addEventListener('change', e => { if (e.target.id === 'selw') { selWeek = +e.target.value; renderOther(); } else if (e.target.hasAttribute('data-rerender')) renderOther(); });
+  vo.addEventListener('change', e => { if (e.target.id === 'selw') { selWeek = +e.target.value; renderOther(); }
+    else if (e.target.dataset.kind === 'opt') { const v = e.target.dataset.p.split('.').reduce((o, k) => o?.[k], plan); if (String(v ?? '') !== e.target.value) e.target.value = v ?? ''; if ($('#cat-sum')) drawSum(); }
+    else if ($('#cat-sum') && /^(results|log)\./.test(e.target.dataset.p || '')) drawSum();
+    else if (e.target.hasAttribute('data-rerender')) renderOther(); });
   vo.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.id === 'adds') change(() => plan.daily.push({ title: `Sesi ${plan.daily.length + 1}`, day: 'Senin', items: [{ fase: 'Pemanasan', latihan: '', dosis: '', int: 60, rest: '', cue: '' }] }));
-    else if (b.dataset.addi) change(() => plan.daily[+b.dataset.addi].items.push({ fase: '', latihan: '', dosis: '', int: 80, rest: '', cue: '' }));
-    else if (b.dataset.deli) { const [s, i] = b.dataset.deli.split('.').map(Number); change(() => plan.daily[s].items.splice(i, 1)); }
-    else if (b.dataset.dels) { const s = +b.dataset.dels; confirmBox('Hapus sesi?', `“${plan.daily[s].title}” akan dihapus (bisa diurungkan).`, 'Hapus', true).then(ok => ok && change(() => plan.daily.splice(s, 1))); }
+    const menu = plan.menus[phaseOf(selWeek).key];
+    if (b.id === 'wprev' || b.id === 'wnext') { selWeek = E.clamp(selWeek + (b.id === 'wnext' ? 1 : -1), 0, plan.weeks - 1); renderOther(); }
+    else if (b.id === 'wnow') { selWeek = E.nowWeek(plan); renderOther(); }
+    else if (b.id === 'tomenu') setView('harian');
+    else if (b.id === 'share') shareWeek().catch(e2 => { console.error(e2); toast('Gagal membagikan: ' + e2.message); });
+    else if (b.id === 'resetm') confirmBox('Pakai contoh bawaan?', 'Menu harian di fase ini diganti dengan contoh bawaan (bisa diurungkan). Fase lain tidak berubah.', 'Ganti menu').then(ok => ok && change(() => { const k = phaseOf(selWeek).key; plan.menus[k] = E.defaultMenus(plan)[k]; }));
+    else if (b.id === 'addr') change(() => plan.results.push({ date: E.fmtISO(E.todayUTC()), athlete: plan.results.at(-1)?.athlete || '', name: '', value: '', unit: '' }));
+    else if (b.dataset.delr) change(() => plan.results.splice(+b.dataset.delr, 1));
+    else if (b.id === 'adds') change(() => menu.push({ title: `Sesi ${menu.length + 1}`, day: 'Senin', items: [{ fase: 'Pemanasan', latihan: '', dosis: '', int: 60, rest: '', cue: '' }] }));
+    else if (b.dataset.addi) change(() => menu[+b.dataset.addi].items.push({ fase: '', latihan: '', dosis: '', int: 80, rest: '', cue: '' }));
+    else if (b.dataset.deli) { const [s, i] = b.dataset.deli.split('.').map(Number); change(() => menu[s].items.splice(i, 1)); }
+    else if (b.dataset.dels) { const s = +b.dataset.dels; confirmBox('Hapus sesi?', `“${menu[s].title}” akan dihapus (bisa diurungkan).`, 'Hapus', true).then(ok => ok && change(() => plan.menus[phaseOf(selWeek).key].splice(s, 1))); }
   });
-  $$('[data-view]').forEach(b => b.onclick = () => {
-    view = b.dataset.view; $$('[data-view]').forEach(x => x.setAttribute('aria-selected', x === b));
+  const setView = v => {
+    view = v; $$('[data-view]').forEach(x => x.setAttribute('aria-selected', x.dataset.view === v));
     $('#v-annual').hidden = view !== 'annual'; vo.hidden = view === 'annual'; if (view !== 'annual') renderOther();
-  });
+    $('.ed-head').classList.toggle('ringkas', view === 'minggu'); const tb = $('.tabs'), on = $(`[data-view=${v}]`); tb.scrollLeft = on.offsetLeft - tb.offsetLeft - 40;
+  };
+  $$('[data-view]').forEach(b => b.onclick = () => setView(b.dataset.view));
   renderAll();
+  { const nw = E.nowWeek(plan); if (param) setView(param); else if (innerWidth <= 640 && nw >= 0 && nw < plan.weeks) setView('minggu'); }
 
   // --- interaksi tabel ---
   const sw = $('#sw');
@@ -606,7 +660,8 @@ async function editor(id) {
   // --- grafik yang bisa diseret ---
   const cb = $('#cb');
   $$('[data-series]').forEach(b => b.onclick = () => { editSeries = b.dataset.series; $$('[data-series]').forEach(x => x.setAttribute('aria-pressed', x === b)); });
-  let dragging = false;
+  let dragging = false, touchEdit = false; // di layar sentuh, grafik hanya berubah setelah tombol "Ubah grafik" ditekan
+  $('#cedit').onclick = () => { touchEdit = !touchEdit; $('#cedit').setAttribute('aria-pressed', touchEdit); $('#cedit').textContent = touchEdit ? 'Selesai mengubah' : 'Ubah grafik'; $('#cedit').classList.toggle('btn-primary', touchEdit); $('#cedit').classList.toggle('btn-ghost', !touchEdit); cb.classList.toggle('edit', touchEdit); };
   const setFromPointer = e => {
     const svg = cb.querySelector('svg'); const r = svg.getBoundingClientRect();
     const sx = chartGeom.w / r.width, sy = chartGeom.h / r.height;
@@ -617,7 +672,7 @@ async function editor(id) {
     const inp = sw.querySelector(`input[data-key="${editSeries}"][data-w="${w}"]`); if (inp) inp.value = v;
     renderCalc(); renderChart();
   };
-  cb.addEventListener('pointerdown', e => { if (!e.target.closest('svg')) return; dragging = true; snapshot(); cb.setPointerCapture(e.pointerId); setFromPointer(e); });
+  cb.addEventListener('pointerdown', e => { if (!e.target.closest('svg') || (e.pointerType === 'touch' && !touchEdit)) return; dragging = true; snapshot(); cb.setPointerCapture(e.pointerId); setFromPointer(e); });
   cb.addEventListener('pointermove', e => { if (dragging) setFromPointer(e); });
   const endDrag = () => { if (dragging) { dragging = false; persist(); } };
   cb.addEventListener('pointerup', endDrag); cb.addEventListener('pointercancel', endDrag);
@@ -634,7 +689,7 @@ async function editor(id) {
     b.disabled = false; b.textContent = 'Ekspor Excel';
   };
   $('#print').onclick = () => window.print();
-  const beforePrint = () => { const t = sw.querySelector('table'); const z = Math.min(1, 1080 / (t?.scrollWidth || 1080)); $$('.print-zoom').forEach(el => el.style.setProperty('--pz', z.toFixed(3))); };
+  const beforePrint = () => { const t = sw.querySelector('table'); const z = Math.min(1, 1080 / (t?.scrollWidth || 1080)); $$('.wk-days details').forEach(x => x.open = true); $$('.print-zoom').forEach(el => el.style.setProperty('--pz', z.toFixed(3))); };
   window.addEventListener('beforeprint', beforePrint);
   $('#info').onclick = editInfo;
   const onLeave = e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } };
@@ -684,25 +739,36 @@ async function editor(id) {
     drawer(`<h2>${isNew ? 'Tambah lomba' : 'Ubah lomba'}<button class="btn btn-ghost btn-icon" data-close aria-label="Tutup">×</button></h2>
       <label class="f"><span>Nama lomba</span><input class="in" id="nm" value="${esc(ev.name)}" placeholder="mis. Kejurkot, Uji coba"></label>
       <label class="f"><span>Tempat</span><input class="in" id="pl" value="${esc(ev.place)}"></label>
+      <label class="f"><span>Tanggal lomba</span><input class="in" type="date" id="dt" min="${plan.start}" max="${E.fmtISO(E.addDays(E.weekDate(plan, plan.weeks - 1), 6))}" value="${E.evDate(plan, ev) ? E.fmtISO(E.evDate(plan, ev)) : ''}">${isNew || E.evDate(plan, ev) ? '' : '<span class="hint">Isi tanggalnya supaya tidak hanya tertulis minggunya.</span>'}</label>
       <label class="f"><span>Minggu</span><span class="stepper" style="width:100%"><button class="btn btn-ghost btn-icon" id="lf" aria-label="Geser ke minggu sebelumnya">◀</button><select class="in" id="wk">${opts()}</select><button class="btn btn-ghost btn-icon" id="rt" aria-label="Geser ke minggu berikutnya">▶</button></span></label>
       <label class="f" style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="mn" ${ev.main ? 'checked' : ''} style="width:20px;height:20px;accent-color:var(--brand)"> <span style="margin:0">★ Lomba utama (target puncak)</span></label>
-      <label class="f" style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="rl" ${isNew ? '' : 'checked'} style="width:20px;height:20px;accent-color:var(--brand)"> <span style="margin:0">Sesuaikan beban otomatis di sekitar lomba</span></label>
+      <label class="f" id="rpw" style="display:flex;gap:10px;align-items:center" ${ev.main ? '' : 'hidden'}><input type="checkbox" id="rp" checked style="width:20px;height:20px;accent-color:var(--brand)"> <span style="margin:0">Geser fase latihan supaya puncaknya tepat di lomba ini</span></label>
+      <label class="f" style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="rl" ${isNew ? '' : 'checked'} style="width:20px;height:20px;accent-color:var(--brand)"> <span style="margin:0">Hitung ulang beban bila lomba pindah minggu<small class="hint" style="display:block">Angka volume dan intensitas yang diubah manual akan tertimpa.</small></span></label>
       <div class="acts" style="margin-top:18px"><button class="btn btn-primary" id="ok" style="flex:1">Simpan</button>${isNew ? '' : '<button class="btn btn-danger" id="del">Hapus</button>'}</div>`,
       (d, close) => {
         const wk = $('#wk', d);
-        $('#lf', d).onclick = () => { wk.value = Math.max(0, +wk.value - 1); };
-        $('#rt', d).onclick = () => { wk.value = Math.min(plan.weeks - 1, +wk.value + 1); };
+        const dt = $('#dt', d), setWk = w => { w = E.clamp(w, 0, plan.weeks - 1); if (dt.value) dt.value = E.fmtISO(E.addDays(E.parseDate(dt.value), (w - E.weekOfDate(plan, dt.value)) * 7)); wk.value = w; };
+        $('#lf', d).onclick = () => setWk(+wk.value - 1);
+        $('#rt', d).onclick = () => setWk(+wk.value + 1);
+        wk.onchange = () => setWk(+wk.value);
+        dt.onchange = () => { if (!dt.value) return; const w = E.weekOfDate(plan, dt.value); if (w < 0 || w >= plan.weeks) { toast('Tanggal di luar rentang rencana.'); dt.value = ''; return; } wk.value = w; };
+        $('#mn', d).onchange = e => { $('#rpw', d).hidden = !e.target.checked; };
         $('#ok', d).onclick = () => {
           const nm = $('#nm', d).value.trim(); if (!nm) { toast('Isi nama lomba.'); return; }
-          const nw = +wk.value, main = $('#mn', d).checked, rl = $('#rl', d).checked;
+          const nw = +wk.value, main = $('#mn', d).checked, rl = $('#rl', d).checked, rp = main && $('#rp', d).checked;
+          if (dt.value && E.weekOfDate(plan, dt.value) !== nw) { toast('Tanggal di luar rentang rencana.'); return; }
+          const moved = isNew || nw !== ev.week || main !== ev.main; let fit = true;
           change(() => {
             if (main) plan.events.forEach(x => { if (x.id !== ev.id) x.main = false; });
-            const upd = { ...ev, name: nm, place: $('#pl', d).value.trim(), week: nw, main };
+            const upd = { ...ev, name: nm, place: $('#pl', d).value.trim(), week: nw, main }; if (dt.value) upd.day = (E.parseDate(dt.value).getUTCDay() + 6) % 7; else delete upd.day;
             const i = plan.events.findIndex(x => x.id === ev.id); if (i >= 0) plan.events[i] = upd; else plan.events.push(upd);
-            if (main && plan.events.filter(x => x.main).length === 1 && i >= 0 && nw !== ev.week) { /* lomba utama digeser */ }
-            if (rl) E.autoLoad(plan);
+            if (rp && moved) fit = E.alignPhases(plan, nw);
+            if (rl && moved) E.autoLoad(plan);
           });
-          close(); if (main && !rl) toast('Lomba utama dipindah. Fase tidak berubah otomatis — atur di baris Fase bila perlu.');
+          close(); if (!main || !moved) return;
+          if (!fit) toast('Fase tidak digeser: lomba terlalu dekat dengan awal rencana.');
+          else if (phaseOf(nw).key === 'TR') toast('Perhatian: lomba utama sekarang berada di fase Transisi.', { label: 'Geser fase', run: () => change(() => { E.alignPhases(plan, nw); E.autoLoad(plan); }) });
+          else if (rp) toast(rl ? 'Fase dan beban sudah disesuaikan dengan lomba.' : 'Fase sudah digeser.', rl ? undefined : { label: 'Sesuaikan beban', run: () => change(() => E.autoLoad(plan)) });
         };
         $('#del', d) && ($('#del', d).onclick = () => { change(() => { plan.events = plan.events.filter(x => x.id !== ev.id); }); close(); });
       });
@@ -751,6 +817,14 @@ async function editor(id) {
   }
 }
 
+// ---------- halaman atlet (tautan baca-saja, tanpa login) ----------
+async function lihat(kode) {
+  let d; try { d = await decodeWeek(kode); app.innerHTML = `<div class="page"><div class="wrap" style="max-width:720px"><span class="eyebrow">Program latihan</span><h1 style="font-size:1.6rem;margin-bottom:4px">${esc(d.title)}</h1>
+    <p class="muted">Minggu ${+d.w} dari ${+d.W} · ${rentang(E.parseDate(d.start))}${d.coach ? ' · Pelatih: ' + esc(d.coach) : ''}</p><div class="panel wk">${weekHTML(d)}</div>
+    ${d.brand ? '<p class="small muted center">Dibuat dengan <a href="#/">Coach Planner</a></p>' : ''}</div></div>`; }
+  catch (e) { console.warn(e); app.innerHTML = '<div class="page"><div class="wrap card empty"><h2>Tautan tidak lengkap</h2><p class="muted">Minta pelatih mengirim ulang tautan programnya, lalu buka dari pesan aslinya.</p></div></div>'; }
+}
+
 // ---------- admin ----------
 async function admin() {
   if (needLogin()) return;
@@ -767,23 +841,24 @@ async function admin() {
   let gm = 1; $('#gf').addEventListener('click', e => { const x = e.target.closest('[data-g]'); if (x) gm = +x.dataset.g; });
   $('#gf').onsubmit = async e => {
     e.preventDefault(); const email = $('#ge').value.trim().toLowerCase(); if (!email) return;
-    if (!await confirmBox('Aktifkan Pro?', `Pro ${gm} bulan untuk ${email}?`)) return;
-    try { const r = await store.adminGrant(email, gm); toast(r.found ? 'Pro aktif di akun ' + email : 'Tersimpan. Pro aktif saat ' + email + ' login.'); $('#ge').value = ''; users = await store.adminUsers(); draw(); drawGrants(); } catch (err) { toast('Gagal: ' + err.message); }
+    try {
+      const sd = E.fmtLong(new Date(await store.adminPreview(email, gm)));
+      if (!await confirmBox('Aktifkan Pro?', `Pro ${gm} bulan untuk ${email}. Aktif sampai ${sd} (sisa masa aktif, bila ada, ikut dihitung).`)) return; const r = await store.adminGrant(email, gm); toast(r.found ? 'Pro aktif di akun ' + email : 'Tersimpan. Pro aktif saat ' + email + ' login.'); $('#ge').value = ''; users = await store.adminUsers(); draw(); drawGrants(); } catch (err) { toast('Gagal: ' + err.message); }
   };
   $('#gl').addEventListener('click', async e => { const x = e.target.closest('[data-rg]'); if (!x) return; e.preventDefault(); try { await store.adminGrant(x.dataset.rg, 0); drawGrants(); toast('Dibatalkan'); } catch (err) { toast('Gagal: ' + err.message); } });
   drawGrants();
   let users = [];
   const draw = () => {
     const q = $('#q').value.toLowerCase();
-    $('#ul').innerHTML = `<p class="small muted" style="margin:0 0 8px">${users.length} pengguna · ${users.filter(x => x.tier === 'pro').length} Pro</p><table class="admin"><tr><th>Pengguna</th><th>Paket</th><th>Aksi</th></tr>${users.filter(u => !q || (u.email || '').toLowerCase().includes(q) || u.uid.toLowerCase().includes(q)).map(u => `<tr><td><b>${esc(u.name || '')}</b><br><span class="small muted">${esc(u.email || '')}<br><code>${esc(u.uid)}</code></span></td>
-      <td data-l="Paket"><span class="badge ${u.tier === 'pro' ? 'pro' : ''}">${u.tier === 'pro' ? 'PRO' : 'Gratis'}</span>${u.proUntil ? `<div class="small muted">s.d. ${E.fmtLong(new Date(u.proUntil))}</div>` : ''}${u.checkout && u.tier !== 'pro' && Date.now() - u.checkout.at < 14 * 864e5 ? `<div class="small" style="color:#b45309">Klik bayar ${u.checkout.bill === 'year' ? 'Tahunan' : 'Bulanan'} · ${E.fmtLong(new Date(u.checkout.at))}</div>` : ''}</td>
+    $('#ul').innerHTML = `<p class="small muted" style="margin:0 0 8px">${users.length} pengguna · ${users.filter(isPro).length} Pro aktif · ${users.filter(x => isPro(x) && x.proUntil && x.proUntil - Date.now() < 14 * 864e5).length} habis dalam 14 hari</p><table class="admin"><tr><th>Pengguna</th><th>Paket</th><th>Aksi</th></tr>${users.filter(u => !q || (u.email || '').toLowerCase().includes(q) || u.uid.toLowerCase().includes(q)).map(u => `<tr><td><b>${esc(u.name || '')}</b><br><span class="small muted">${esc(u.email || '')}<br><code>${esc(u.uid)}</code></span></td>
+      <td data-l="Paket"><span class="badge ${isPro(u) ? 'pro' : ''}">${isPro(u) ? 'PRO' : u.tier === 'pro' ? 'Pro habis' : 'Gratis'}</span>${u.proUntil ? `<div class="small ${isPro(u) && u.proUntil - Date.now() < 14 * 864e5 ? '' : 'muted'}">s.d. ${E.fmtLong(new Date(u.proUntil))}</div>` : ''}${u.checkout && (!isPro(u) || (u.proUntil && u.proUntil - Date.now() < 30 * 864e5)) && Date.now() - u.checkout.at < 14 * 864e5 ? `<div class="small" style="color:#b45309">Klik bayar ${u.checkout.bill === 'year' ? 'Tahunan' : 'Bulanan'} · ${E.fmtLong(new Date(u.checkout.at))}</div>` : ''}</td>
       <td data-l="Aksi"><div class="toolbar"><button class="btn btn-ghost btn-sm" data-pro="${u.uid}" data-m="1">Pro 1 bln</button><button class="btn btn-ghost btn-sm" data-pro="${u.uid}" data-m="12">Pro 12 bln</button><button class="btn btn-danger btn-sm" data-pro="${u.uid}" data-m="0">Gratis</button></div></td></tr>`).join('')}</table>`;
   };
   try { users = await store.adminUsers(); draw(); } catch (e) { $('#ul').textContent = 'Gagal memuat: ' + e.message; return; }
   $('#q').oninput = draw;
   $('#ul').addEventListener('click', async e => {
     const b = e.target.closest('[data-pro]'); if (!b) return; const m = +b.dataset.m;
-    if (!await confirmBox('Ubah paket?', m ? `Aktifkan Pro ${m} bulan untuk akun ini?` : 'Kembalikan akun ini ke paket Gratis?')) return;
+    if (!await confirmBox('Ubah paket?', m ? `Tambah Pro ${m} bulan untuk akun ini. Aktif sampai ${E.fmtLong(new Date(extendFrom(users.find(x => x.uid === b.dataset.pro), m)))} (sisa masa aktif ikut dihitung).` : 'Kembalikan akun ini ke paket Gratis?')) return;
     try { await store.adminSetPro(b.dataset.pro, m); toast('Paket diperbarui'); users = await store.adminUsers(); draw(); } catch (err) { toast('Gagal: ' + err.message); }
   });
 }
@@ -792,4 +867,6 @@ async function admin() {
 store.onUser(() => renderNav());
 window.addEventListener('cp-auth-error', e => toast('Gagal masuk: ' + (e.detail?.code || e.detail?.message || 'coba lagi')));
 window.addEventListener('hashchange', route);
-store.init().then(route).catch(e => { console.error(e); app.innerHTML = `<div class="page"><div class="wrap card"><h2>Gagal memuat aplikasi</h2><p class="muted">${esc(e.message)}</p></div></div>`; });
+const tanpaLogin = () => /^#\/lihat\//.test(location.hash);
+if (tanpaLogin()) route();
+store.init().then(() => { if (!tanpaLogin()) return route(); }).catch(e => { console.error(e); app.innerHTML = `<div class="page"><div class="wrap card"><h2>Gagal memuat aplikasi</h2><p class="muted">${esc(e.message)}</p></div></div>`; });

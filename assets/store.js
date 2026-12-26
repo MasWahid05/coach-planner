@@ -70,6 +70,8 @@ export const store = {
   },
   async signOut() { if (!hasFirebase) { user = null; LS.set('cp.guest', null); emit(); return; } await fb.A.signOut(fb.auth); },
 
+  // sisa hari Pro: angka (≤0 = sudah habis) atau null bila tidak berbatas / belum pernah Pro
+  get proDays() { return user?.proUntil ? Math.ceil((user.proUntil - Date.now()) / 864e5) : null; },
   get isPro() { return user?.tier === 'pro'; },
   limits() { return this.isPro ? { plans: Infinity, watermark: false } : { plans: CONFIG.freePlans, watermark: true }; },
 
@@ -106,7 +108,7 @@ export const store = {
   },
   async adminSetPro(uid, months) {
     const { F, db } = fb;
-    const until = months > 0 ? Date.now() + months * 30.44 * 864e5 : null;
+    const until = months > 0 ? extendFrom((await F.getDoc(F.doc(db, 'users', uid))).data(), months) : null;
     await F.updateDoc(F.doc(db, 'users', uid), { tier: months > 0 ? 'pro' : 'free', proUntil: until, proBy: user.uid, proAt: F.serverTimestamp() });
     if (!months) { const d = (await F.getDoc(F.doc(db, 'users', uid))).data(); if (d && d.email) await F.deleteDoc(F.doc(db, 'grants', d.email.toLowerCase())).catch(() => { }); }
   },
@@ -115,20 +117,28 @@ export const store = {
     const { F, db } = fb; email = email.trim().toLowerCase();
     const qs = await F.getDocs(F.query(F.collection(db, 'users'), F.where('email', '==', email), F.limit(5)));
     if (!months) { await F.deleteDoc(F.doc(db, 'grants', email)); for (const d of qs.docs) await this.adminSetPro(d.id, 0); return { found: !qs.empty }; }
-    const until = Date.now() + months * 30.44 * 864e5;
+    const until = await this.adminPreview(email, months);
     await F.setDoc(F.doc(db, 'grants', email), { email, until, months, by: user.uid, at: F.serverTimestamp() });
     for (const d of qs.docs) await F.updateDoc(d.ref, { tier: 'pro', proUntil: until, proBy: user.uid, proAt: F.serverTimestamp() });
     return { found: !qs.empty };
   },
+  // Tanggal akhir baru: sisa masa aktif ikut ditambahkan
+  async adminPreview(email, months) {
+    const { F, db } = fb; email = email.trim().toLowerCase();
+    const [qs, g] = await Promise.all([F.getDocs(F.query(F.collection(db, 'users'), F.where('email', '==', email), F.limit(5))), F.getDoc(F.doc(db, 'grants', email))]);
+    const ends = qs.docs.map(d => d.data()).concat(g.exists() ? [{ tier: 'pro', proUntil: g.data().until }] : []);
+    return Math.max(...[{}, ...ends].map(d => extendFrom(d, months)));
+  },
   async adminGrants() {
     const { F, db } = fb; const qs = await F.getDocs(F.collection(db, 'grants'));
-    const used = new Set((await this.adminUsers()).filter(u => u.tier === 'pro').map(u => (u.email || '').toLowerCase()));
+    const used = new Set((await this.adminUsers()).filter(isPro).map(u => (u.email || '').toLowerCase()));
     return qs.docs.map(d => d.data()).filter(g => g.until > Date.now() && !used.has(g.email));
   },
 };
 
-function isPro(d) { return d.tier === 'pro' && (!d.proUntil || d.proUntil > Date.now()); }
-function meta(p) { return { id: p.id, title: p.title, athlete: p.athlete, sportName: p.sportName, start: p.start, weeks: p.weeks, updatedAt: p.updatedAt, events: p.events }; }
+export function extendFrom(d, months) { return Math.max(Date.now(), d && d.tier === 'pro' && d.proUntil || 0) + months * 30.44 * 864e5; }
+export function isPro(d) { return d.tier === 'pro' && (!d.proUntil || d.proUntil > Date.now()); }
+function meta(p) { return { id: p.id, title: p.title, athlete: p.athlete, sportName: p.sportName, start: p.start, weeks: p.weeks, updatedAt: p.updatedAt, events: p.events, phases: p.phases }; }
 export function revive(p) { // dari Firestore
   if (p && typeof p.freq === 'string') p.freq = JSON.parse(p.freq);
   if (p && typeof p.ci === 'string') p.ci = JSON.parse(p.ci);
