@@ -1,4 +1,5 @@
 // Sheet Program Bulanan / Mingguan / Harian — berumus ke sheet "Annual Plan".
+import { semua, beban, status } from './kondisi.js';
 import { segStarts, segAt, monthRows, weekDate, phaseColor, peakIdx, evLong, evShort, PHASES, PHASE_ORDER } from './engine.js';
 import { logged, testSummary } from './catatan.js';
 
@@ -134,7 +135,8 @@ export function linkedSheets(wb, plan, R, C0, { fill, border, argb, watermark })
 
   // ===== CATATAN PELAKSANAAN (hanya bila ada isinya) =====
   const lw = logged(plan), tests = plan.results.filter(x => x.name || x.value);
-  if (lw.length || tests.length) {
+  const lap = semua(plan).slice(-300);
+  if (lw.length || tests.length || lap.length) {
     const mc = sheet('Catatan Pelaksanaan'); daily.push(mc);
     [10, 16, 24, 14, 14, 14, 14, 14, 40].forEach((w, i) => mc.getColumn(i + 1).width = w);
     title(mc, 'CATATAN PELAKSANAAN', `${plan.title} — rencana dibandingkan dengan kenyataan`, 9);
@@ -144,6 +146,10 @@ export function linkedSheets(wb, plan, R, C0, { fill, border, argb, watermark })
       lw.forEach(w => { const l = plan.log[w]; row([w + 1, weekDate(plan, w), plan.phases[segAt(plan.phases, w)].label, sum(plan.freq[w]), o(l.sesi), o(l.hadir), `${plan.vol[w]}% / ${o(l.vol) === '' ? '–' : l.vol + '%'}`, `${plan.int[w]}% / ${o(l.rpe) === '' ? '–' : 'RPE ' + l.rpe}`, l.note || '']); }); r++; }
     if (tests.length) { header(mc, r, ['No', 'Tanggal', 'Atlet', 'Jenis tes', 'Hasil', 'Satuan', '', '', ''], '#0f766e'); r++; tests.forEach((x, i) => row([i + 1, x.date || '', x.athlete || '', x.name || '', x.value || '', x.unit || '', '', '', '']));
       const T = testSummary(plan).filter(t => t.n > 1); if (T.length) { r++; header(mc, r, ['', '', 'Atlet', 'Jenis tes', 'Awal', 'Terbaru', 'Perubahan', '', ''], '#334155'); r++; T.forEach(t => row(['', '', t.athlete || '', t.name, t.first, t.last, t.diff, t.baik === null ? 'tetap' : t.baik ? 'membaik' : 'menurun', ''])); } }
+    const bb = Array.from({ length: W }, (_, w) => [w, beban(plan, w)]).filter(x => x[1] !== null);
+    if (bb.length) { r++; header(mc, r, ['Minggu', 'Tanggal', 'Beban (RPE × menit)', '', '', '', '', '', ''], '#0f766e'); r++; bb.forEach(([w, v]) => row([w + 1, weekDate(plan, w), v, '', '', '', '', '', ''])); }
+    if (lap.length) { r++; header(mc, r, ['No', 'Tanggal', 'Atlet', 'Jenis', 'Skor kondisi', 'Rasa berat', 'Menit', 'Beban', 'Status / catatan'], '#0f766e'); r++;
+      lap.forEach((x, i) => row([i + 1, x.d, x.n, x.k === 'k' ? 'Kondisi' : 'Sesudah latihan', x.k === 'k' ? x.skor + '%' : '', x.rpe || '', x.min || '', x.beban || '', [x.k === 'k' ? status(x)[0] : '', x.note].filter(Boolean).join(' · ')])); }
   }
   if (watermark) [mb, mw, ...daily].forEach(ws => { const rr = ws.rowCount + 2; ws.getCell(rr, 1).value = 'Dibuat dengan Coach Planner — versi Gratis'; ws.getCell(rr, 1).font = { bold: true, color: { argb: 'FF0F766E' } }; });
 }

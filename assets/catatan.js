@@ -2,10 +2,10 @@
 import * as E from './engine.js';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const has = v => v !== '' && v !== undefined && v !== null;
-export const logged = plan => Array.from({ length: plan.weeks }, (_, w) => w).filter(w => { const l = plan.log?.[w]; return l && ['sesi', 'hadir', 'vol', 'rpe', 'note'].some(k => has(l[k])); });
+export const logged = plan => Array.from({ length: plan.weeks }, (_, w) => w).filter(w => { const l = plan.log?.[w]; return l && ['sesi', 'hadir', 'vol', 'rpe', 'menit', 'note'].some(k => has(l[k])); });
 
 export const logFields = (plan, w) => { const l = plan.log?.[w] || {}; const f = (k, lab, max, ph) => `<label class="f"><span>${lab}</span><input class="in" type="number" inputmode="numeric" min="${k === 'rpe' ? 1 : 0}" max="${max}" data-p="log.${w}.${k}" data-kind="opt" placeholder="${ph}" value="${esc(l[k] ?? '')}"></label>`;
-  return `<div class="log-row">${f('sesi', `Sesi terlaksana (rencana ${E.sum(plan.freq[w])})`, 21, 'mis. ' + E.sum(plan.freq[w]))}${f('hadir', 'Kehadiran (%)', 100, 'mis. 90')}${f('vol', `Volume tercapai (rencana ${plan.vol[w]}%)`, 100, '%')}${f('rpe', 'Rasa berat RPE (1–10)', 10, 'mis. 7')}</div><label class="f"><span>Catatan pelatih</span><textarea class="in" rows="2" data-p="log.${w}.note" placeholder="Cuaca, cedera, hal penting">${esc(l.note || '')}</textarea></label>`; };
+  return `<div class="log-row">${f('sesi', `Sesi terlaksana (rencana ${E.sum(plan.freq[w])})`, 21, 'mis. ' + E.sum(plan.freq[w]))}${f('hadir', 'Kehadiran (%)', 100, 'mis. 90')}${f('vol', `Volume tercapai (rencana ${plan.vol[w]}%)`, 100, '%')}${f('rpe', 'Rasa berat RPE (1–10)', 10, 'mis. 7')}${f('menit', 'Lama latihan seminggu (menit)', 3000, 'mis. 540')}</div><label class="f"><span>Catatan pelatih</span><textarea class="in" rows="2" data-p="log.${w}.note" placeholder="Cuaca, cedera, hal penting">${esc(l.note || '')}</textarea></label>`; };
 
 // "11,52" / "1:02.30" → angka; selain itu null
 export const angka = v => { const s = String(v ?? '').trim().replace(',', '.'); const m = s.match(/^(\d+):(\d+(?:\.\d+)?)$/); if (m) return +m[1] * 60 + +m[2]; return /^-?\d+(\.\d+)?$/.test(s) ? +s : null; };

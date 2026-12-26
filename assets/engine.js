@@ -157,6 +157,7 @@ export function generate(input) {
   const plan = {
     v: 1,
     title: input.title || `Periodisasi ${input.athlete || ''}`.trim(),
+    method: METHODS[input.method] ? input.method : 'linier',
     sport, sportName: input.sportName || S.name,
     athlete: input.athlete || '', coach: input.coach || '', target: input.target || '',
     sessions: +input.sessions || 6,
@@ -190,10 +191,34 @@ const MESO_I = { 1: [1], 2: [1, .9], 3: [.97, 1.03, .9], 4: [.95, 1, 1.05, .88],
 const FREQ = { PU: [.35, .4, .25], PK: [.35, .35, .3], PRA: [.35, .25, .4], KOM: [.4, .2, .4], TR: [.3, .4, .3] };
 const CINT = { PU: [2, 2, 2], PK: [3, 3, 3], PRA: [4, 3, 4], KOM: [4, 2, 5], TR: [1, 1, 1] };
 
+// ---------- metode periodisasi ----------
+export const METHODS = {
+  linier: { name: 'Linier', ket: 'Volume tinggi di awal, lalu intensitas naik bertahap sampai lomba.', cocok: 'Pemula, pelajar, dan musim dengan satu lomba utama.' },
+  blok: { name: 'Blok', ket: 'Tiap mesosiklus punya satu tugas: akumulasi, transmutasi, lalu realisasi, dan diulang.', cocok: 'Atlet terlatih dengan beberapa lomba dalam semusim.' },
+  gelombang: { name: 'Bergelombang', ket: 'Minggu volume dan minggu intensitas berselang-seling.', cocok: 'Beregu, atau musim lomba yang panjang.' },
+};
+const BLOK = { A: ['Akumulasi', 90, 52], T: ['Transmutasi', 72, 74], R: ['Realisasi', 54, 88] };
+const GEL = [[1.1, .9], [.85, 1.12], [1, 1]];
+// tugas tiap mesosiklus: dihitung mundur dari lomba utama (… A T R)
+export function blokTypes(plan) {
+  const st = segStarts(plan.meso), keys = st.map(s => plan.phases[segAt(plan.phases, s)].key), main = plan.events.find(e => e.main);
+  const end = main ? segAt(plan.meso, main.week) : keys.length - 1;
+  const idx = keys.map((k, i) => i).filter(i => i <= end && keys[i] !== 'TR'), out = keys.map(k => k === 'TR' ? null : 'T'), n = idx.length, sisa = n % 3;
+  idx.forEach((i, j) => { out[i] = j < sisa ? 'AT'[j] : 'ATR'[(j - sisa) % 3]; if (keys[i] === 'KOM' && out[i] === 'A') out[i] = 'T'; });
+  return out;
+}
+const MESO_RE = /^(Meso \d+)( · (?:Akumulasi|Transmutasi|Realisasi))?$/;
+export function labelMeso(plan) {
+  const t = plan.method === 'blok' ? blokTypes(plan) : [];
+  plan.meso.forEach((m, i) => { if (MESO_RE.test(m.label)) m.label = `Meso ${i + 1}` + (t[i] ? ` · ${BLOK[t[i]][0]}` : ''); });
+}
+
 // isi ulang volume/intensitas/frekuensi dari struktur fase + meso + lomba
 export function autoLoad(plan) {
   const W = plan.weeks, vol = [], int = [], freq = [], ci = [];
-  const ps = segStarts(plan.phases), ms = segStarts(plan.meso);
+  const ps = segStarts(plan.phases), ms = segStarts(plan.meso), blok = plan.method === 'blok' ? blokTypes(plan) : null, gel = plan.method === 'gelombang';
+  const mainW = plan.events.find(e => e.main)?.week || W;
+  if (blok || plan.meso.some(m => / · /.test(m.label))) labelMeso(plan);
   for (let w = 0; w < W; w++) {
     const pi = segAt(plan.phases, w), p = plan.phases[pi], key = p.key;
     const t = p.len > 1 ? (w - ps[pi]) / (p.len - 1) : 0;
@@ -201,7 +226,10 @@ export function autoLoad(plan) {
     let v = b[0] + (b[1] - b[0]) * t, i = b[2] + (b[3] - b[2]) * t;
     const mj = segAt(plan.meso, w), m = plan.meso[mj], pos = w - ms[mj];
     const L = Math.min(5, m.len);
-    if (key !== 'TR') { v *= (MESO_V[L] || MESO_V[4])[Math.min(pos, L - 1)]; i *= (MESO_I[L] || MESO_I[4])[Math.min(pos, L - 1)]; }
+    if (blok && blok[mj]) { const g = Math.min(1, w / mainW); v = BLOK[blok[mj]][1] - 6 * g; i = BLOK[blok[mj]][2] + 8 * g - 4; }
+    if (gel && key !== 'TR') { const pulih = L >= 3 && pos >= m.len - 1, x = pulih ? [.78, .88] : GEL[pos % 3]; v *= x[0]; i *= x[1]; }
+    else if (key !== 'TR') { v *= (MESO_V[L] || MESO_V[4])[Math.min(pos, L - 1)]; i *= (MESO_I[L] || MESO_I[4])[Math.min(pos, L - 1)]; }
+    if (blok || gel) i = Math.min(i, 96);
     vol.push(v); int.push(i);
     const s = key === 'TR' ? Math.max(2, Math.round(plan.sessions * .5)) : plan.sessions;
     const r = FREQ[key] || FREQ.PU; const f = split(s, r, 0);
@@ -255,6 +283,7 @@ export function syncToPhases(plan, oldPhaseCount = plan.phases.length) {
       segs.splice(0, segs.length, ...plan.phases.map((p, i) => ({ label: labels[i] ?? '', len: p.len })));
     }
   });
+  if (plan.method === 'blok') labelMeso(plan);
 }
 
 // geser fase supaya fase kompetisi berakhir tepat di minggu lomba utama (sisanya transisi). false = tidak muat.
@@ -319,7 +348,7 @@ export function ensureExtras(plan) {
   if (!plan.menus) plan.menus = plan.daily && canon(plan.daily) !== canon(t.daily)
     ? Object.fromEntries(PHASE_ORDER.map(k => [k, JSON.parse(JSON.stringify(plan.daily))])) : defaultMenus(plan);
   { let d; PHASE_ORDER.forEach(k => { plan.menus[k] ||= (d ||= defaultMenus(plan))[k]; }); }
-  plan.log ||= {}; plan.results ||= [];
+  plan.log ||= {}; plan.results ||= []; plan.lapor ||= []; plan.flow ||= {};
   plan.monthNotes ||= {};
   return plan;
 }
