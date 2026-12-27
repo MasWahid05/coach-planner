@@ -22,7 +22,8 @@ const tombolTutor = k => `<button type="button" class="btn btn-sm btn-tutor no-p
 document.addEventListener('click', e => { const b = e.target.closest('[data-tutor]'); if (!b) return; b.classList.remove('baru-tutor'); muatTutor().then(m => m.buka(b.dataset.tutor)).catch(err => { console.error(err); toast('Tutorial gagal dimuat. Periksa koneksi internet.'); }); });
 // ---------- peraga gerakan (dimuat saat dibutuhkan) ----------
 const muatGerak = f => import('./gerak/halaman.js').then(m => { f(m); simpanPustaka(); }).catch(err => { console.error(err); toast('Peraga gerakan gagal dimuat. Periksa koneksi internet.'); });
-const tombolPustaka = s => `<button type="button" class="btn btn-ghost btn-sm" data-pustaka="${s}">+ Tambah dari pustaka gerakan</button>`;
+const bukaPaket = fn => muatGerak(m => m.pilihPaket ? fn(m) : toast('Sambungkan internet sekali untuk memuat paket latihan.'));
+const tombolPustaka = s => `<button type="button" class="btn btn-ghost btn-sm" data-pustaka="${s}">+ Tambah dari pustaka gerakan</button> <button type="button" class="btn btn-ghost btn-sm" data-paketku="${s}">+ Paket latihan</button>`;
 document.addEventListener('click', e => { const b = e.target.closest('[data-gerak]'); if (b) { e.preventDefault(); muatGerak(m => m.bukaTeks(b.dataset.gerak)); } });
 document.addEventListener('input', e => { const b = e.target.nextElementSibling; if (b?.dataset?.gerak === undefined || !e.target.matches('input')) return; b.dataset.gerak = e.target.value; b.hidden = !cariGerak(e.target.value).length; });
 // ---------- mode latihan (dimuat saat dibutuhkan) ----------
@@ -534,6 +535,7 @@ async function wizard() {
     const buka = () => $$('details.sesi').map(x => x.open), ubah = (fn, fokus) => { const o = buka(); fn(o); galat = null; draw(); $$('details.sesi').forEach((x, i) => x.open = !!o[i]); $(fokus)?.focus(); };
     $$('[data-addi]').forEach(b => b.onclick = () => { const s = +b.dataset.addi; ubah(() => d.menu[s].items.push({ fase: '', latihan: '', dosis: '', int: 70, rest: '', cue: '' }), `[data-s="${s}"][data-r="${d.menu[s].items.length}"]`); });
     $$('[data-pustaka]').forEach(b => b.onclick = () => { const s = +b.dataset.pustaka; muatGerak(m => m.pilihGerak({ sport: d.sport, pilih: it => { ubah(() => d.menu[s].items.push(it), `[data-s="${s}"][data-r="${d.menu[s].items.length}"]`); toast('Gerakan ditambahkan'); } })); });
+    $$('[data-paketku]').forEach(b => b.onclick = () => { const s = +b.dataset.paketku; bukaPaket(m => m.pilihPaket({ sport: d.sport, pilih: p => { ubah(() => m.masukkan(d.menu[s].items, p), `[data-s="${s}"][data-r="0"]`); toast(`${p.nama} dimasukkan (${p.isi.length} gerakan)`); } })); });
     $$('[data-deli]').forEach(b => b.onclick = () => { const [s, r] = b.dataset.deli.split('.').map(Number); ubah(() => d.menu[s].items.splice(r, 1), `[data-addi="${s}"]`); });
     $$('[data-dels]').forEach(b => b.onclick = async () => { const s = +b.dataset.dels; if (await confirmBox('Hapus sesi?', `“${d.menu[s].title}” dihapus dari menu ini.`, 'Hapus', true)) ubah(o => { d.menu.splice(s, 1); o.splice(s, 1); }, '#adds'); });
     $('#adds')?.addEventListener('click', () => ubah(o => { d.menu.push({ title: `Sesi ${d.menu.length + 1}`, day: 'Senin', items: [{ fase: 'Pemanasan', latihan: '', dosis: '', int: 60, rest: '', cue: '' }] }); o.push(true); }, `[data-s="${d.menu.length}"]`));
@@ -811,6 +813,7 @@ async function editor(id, param) {
     else if (b.dataset.delr) change(() => plan.results.splice(+b.dataset.delr, 1));
     else if (b.id === 'adds') change(() => menu.push({ title: `Sesi ${menu.length + 1}`, day: 'Senin', items: [{ fase: 'Pemanasan', latihan: '', dosis: '', int: 60, rest: '', cue: '' }] }));
     else if (b.dataset.pustaka) { const s = +b.dataset.pustaka; muatGerak(m => m.pilihGerak({ sport: plan.sport, pilih: it => { change(() => menu[s].items.push(it)); toast('Gerakan ditambahkan'); } })); }
+    else if (b.dataset.paketku) { const s = +b.dataset.paketku; bukaPaket(m => m.pilihPaket({ sport: plan.sport, pilih: p => { change(() => m.masukkan(menu[s].items, p)); toast(`${p.nama} dimasukkan (${p.isi.length} gerakan)`, { label: 'Urungkan', run: () => $('#undo')?.click() }); } })); }
     else if (b.dataset.addi) change(() => menu[+b.dataset.addi].items.push({ fase: '', latihan: '', dosis: '', int: 80, rest: '', cue: '' }));
     else if (b.dataset.deli) { const [s, i] = b.dataset.deli.split('.').map(Number); change(() => menu[s].items.splice(i, 1)); }
     else if (b.dataset.dels) { const s = +b.dataset.dels; confirmBox('Hapus sesi?', `“${menu[s].title}” akan dihapus (bisa diurungkan).`, 'Hapus', true).then(ok => ok && change(() => plan.menus[phaseOf(selWeek).key].splice(s, 1))); }

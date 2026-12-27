@@ -25,7 +25,8 @@ export function bacaDosis(t, adaIstirahat) {
   else if (b && (/set|seri|putaran|ronde|babak|game/i.test(b[3]) || (adaIstirahat && +b[1] <= 12))) { n = +(b[2] || b[1]); isi = b[4].trim(); }
   if (n < 1 || n > 30) { n = 1; isi = s; }
   if (/^\d+(\s*[–-]\s*\d+)?$/.test(isi)) isi += ' kali';
-  return { n, isi, dtk: detik(isi, true) };
+  const sisi = /\b(?:per|tiap|setiap)\s+(?:sisi|kaki|lengan|tangan)\b/i.test(isi), dtk = detik(isi, true); // "30 dtk per kaki" = 60 detik, ganti sisi di tengah
+  return { n, isi, dtk: sisi ? dtk * 2 : dtk, sisi: sisi && !!dtk };
 }
 export const daftarLatihan = ses => ses.flatMap(s => s[1].map(it => ({ bagian: it[0] || '', nama: it[1] || 'Latihan', dosis: it[2] || '', usaha: +it[3] || 0, rest: it[4] && it[4] !== '—' && it[4] !== '-' ? it[4] : '', cue: it[5] || '', ...bacaDosis(it[2], !!it[4] && it[4] !== '—' && it[4] !== '-') })));
 
@@ -89,6 +90,7 @@ export function mulai(d, hari, { toast = () => { } } = {}) {
   function setSelesai() { st.s++; if (st.s >= L[st.i].n) return maju(1); istirahat(L[st.i].rest); }
   function tikTok() {
     if (!st.z) return; const sisa = Math.max(0, Math.ceil((st.z - Date.now()) / 1000)), b = isi.querySelector('.lt-jam'); if (b) { b.textContent = jam(sisa); isi.querySelector('.lt-cincin')?.style.setProperty('--p', Math.min(1, sisa / st.p)); }
+    if (st.f === 'waktu' && L[st.i].sisi) { const kedua = sisa <= st.p / 2, t = isi.querySelector('.lt-sisi'); if (t && kedua !== t.classList.contains('dua')) { t.classList.toggle('dua', kedua); t.textContent = kedua ? 'Ganti sisi' : 'Sisi pertama'; if (kedua) { nada(990, .15); nada(990, .15, .22); try { navigator.vibrate?.(200); } catch { } } } }
     if (sisa !== nadaLalu) { if (sisa > 0 && sisa <= 3 && nadaLalu > 0) nada(660, .12); nadaLalu = sisa; }
     if (!sisa) { habis(); if (st.f === 'waktu') setSelesai(); else pergi('siap'); }
   }
@@ -109,7 +111,7 @@ export function mulai(d, hari, { toast = () => { } } = {}) {
         <p class="lt-lanjut">Berikutnya: <b>${st.s ? `set ${st.s + 1} dari ${x.n}` : esc(x.nama)}</b>${st.s ? '' : `<br>${esc(x.dosis)}`}</p>
         <div class="lt-aksi">${st.z ? '<button type="button" class="btn btn-ghost" data-a="tambah">+15 detik</button>' : ''}<button type="button" class="btn btn-primary" data-a="siap">${st.z ? 'Lewati istirahat' : 'Lanjut'}</button></div>`;
     } else if (st.f === 'waktu') {
-      isi.innerHTML = `${rincian(x)}${cincin(x.n > 1 ? `Set ${st.s + 1} dari ${x.n}` : 'Berjalan')}${x.cue ? `<p class="lt-cue">${esc(x.cue)}</p>` : ''}<div class="lt-aksi"><button type="button" class="btn btn-primary" data-a="beres">Selesai</button></div>${kaki}`;
+      isi.innerHTML = `${rincian(x)}${cincin(x.n > 1 ? `Set ${st.s + 1} dari ${x.n}` : 'Berjalan')}${x.sisi ? '<p class="lt-sisi" role="status">Sisi pertama</p>' : ''}${x.cue ? `<p class="lt-cue">${esc(x.cue)}</p>` : ''}<div class="lt-aksi"><button type="button" class="btn btn-primary" data-a="beres">Selesai</button></div>${kaki}`;
     } else {
       isi.innerHTML = `${rincian(x)}<div class="lt-besar">${x.n > 1 ? `<small>${x.isi ? `Set ${st.s + 1} dari ${x.n}` : 'Ulangan ke'}</small>` : ''}<b>${esc(x.n > 1 && !x.isi ? `${st.s + 1} dari ${x.n}` : x.isi || x.dosis || 'Sesuai arahan pelatih')}</b>${x.usaha ? `<span>usaha ${x.usaha}%</span>` : ''}</div>${titik(x)}
         ${x.cue ? `<p class="lt-cue">${esc(x.cue)}</p>` : ''}

@@ -29,7 +29,7 @@ export async function simpanPustaka() {
   if (pustakaSudah || !navigator.onLine || hemat() || !('serviceWorker' in navigator)) return; pustakaSudah = true;
   const { DASARAN } = await import('./gerak/gerak-data.js'), G = new URL('./gerak/', import.meta.url).href;
   kirim({ jenis: 'pustaka',
-    berkas: ['halaman.js', 'tampil.js', 'mesin.js', 'gerak-data.js', 'gerak-1.js', 'gerak-2.js', 'gerak-3.js', 'gerak-rekam.js', 'gerak-teknik.js', 'gerak.css', 'tubuh.json', 'tubuh.bin', 'kulit.webp', 'relief.webp', 'otot.png'].map(f => G + f),
+    berkas: ['halaman.js', 'tampil.js', 'mesin.js', 'gerak-data.js', 'gerak-1.js', 'gerak-2.js', 'gerak-3.js', 'gerak-rekam.js', 'gerak-teknik.js', 'paket.js', 'gerak.css', 'tubuh.json', 'tubuh.bin', 'kulit.webp', 'relief.webp', 'otot.png'].map(f => G + f),
     foto: DASARAN.map(g => `${G}foto/${g.id}.webp`), luar: ['https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.module.min.js'] });
 }
 export function mulai() {
