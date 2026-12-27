@@ -1,6 +1,7 @@
 // "Minggu ini" + bagikan ke atlet (tautan baca-saja, gambar). Data tautan ada di alamatnya sendiri, tidak disimpan di server.
 import * as E from './engine.js';
 import { DAYS } from './templates.js';
+import { tombolGerak } from './gerak/cocok.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const BLN = E.BULAN.map(b => b.slice(0, 3));
@@ -43,7 +44,7 @@ export function weekHTML(d, { editable = false } = {}) {
       if (!x.ses.length) return `<div class="wk-day ${now ? 'now' : ''} ${x.ev.length ? 'race' : ''}"><div class="wk-head">${head}</div></div>`;
       return `<details class="wk-day ${now ? 'now' : ''}" ${now || (!inWeek && i === d.days.findIndex(q => q.ses.length)) ? 'open' : ''}><summary class="wk-head">${head}</summary>
         ${x.tgt ? `<p class="tip">Target beban hari ini ${+x.tgt}%. Angka “usaha” di tiap latihan adalah persen dari kemampuan maksimal.</p>` : ''}
-        ${x.ses.map(s => `${x.ses.length > 1 ? `<h4>${esc(s[0])}</h4>` : ''}<ol>${s[1].map(it => `<li><small>${esc(it[0])}</small><b>${esc(it[1])}</b><span>${[it[2], +it[3] ? `usaha ${+it[3]}%` : '', it[4] && it[4] !== '—' ? 'istirahat ' + it[4] : ''].filter(Boolean).map(esc).join(' · ')}</span>${it[5] ? `<i>${esc(it[5])}</i>` : ''}</li>`).join('')}</ol>`).join('')}</details>`;
+        ${x.ses.map(s => `${x.ses.length > 1 ? `<h4>${esc(s[0])}</h4>` : ''}<ol>${s[1].map(it => `<li><small>${esc(it[0])}</small><b>${esc(it[1])}</b><span>${[it[2], +it[3] ? `usaha ${+it[3]}%` : '', it[4] && it[4] !== '—' ? 'istirahat ' + it[4] : ''].filter(Boolean).map(esc).join(' · ')}</span>${it[5] ? `<i>${esc(it[5])}</i>` : ''}${tombolGerak(it[1])}</li>`).join('')}</ol>`).join('')}</details>`;
     }).join('')}</div>`;
 }
 

@@ -5,6 +5,7 @@ import { CONFIG } from '../config.js';
 import { DAYS, CNS } from './templates.js';
 import { weekData, weekHTML, encodeWeek, decodeWeek, weekImage, rentang } from './week.js';
 import { catatanHTML, summaryHTML, logFields, logged } from './catatan.js';
+import { cariGerak, tombolGerak } from './gerak/cocok.js';
 import { semua, kondisiHTML, ringkasHTML, cekHTML, teksLapor, buat, gabung, cariLapor, status, TANYA, encodeCek, decodeCek, encodeLapor, decodeLapor } from './kondisi.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -18,6 +19,11 @@ const muatTutor = () => import('./tutor.js');
 const IKON_MAIN = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>';
 const tombolTutor = k => `<button type="button" class="btn btn-sm btn-tutor no-print ${tutorSudah()[k] ? '' : 'baru-tutor'}" data-tutor="${k}">${IKON_MAIN}Lihat caranya</button>`;
 document.addEventListener('click', e => { const b = e.target.closest('[data-tutor]'); if (!b) return; b.classList.remove('baru-tutor'); muatTutor().then(m => m.buka(b.dataset.tutor)).catch(err => { console.error(err); toast('Tutorial gagal dimuat. Periksa koneksi internet.'); }); });
+// ---------- peraga gerakan (dimuat saat dibutuhkan) ----------
+const muatGerak = f => import('./gerak/halaman.js').then(f).catch(err => { console.error(err); toast('Peraga gerakan gagal dimuat. Periksa koneksi internet.'); });
+const tombolPustaka = s => `<button type="button" class="btn btn-ghost btn-sm" data-pustaka="${s}">+ Tambah dari pustaka gerakan</button>`;
+document.addEventListener('click', e => { const b = e.target.closest('[data-gerak]'); if (b) { e.preventDefault(); muatGerak(m => m.bukaTeks(b.dataset.gerak)); } });
+document.addEventListener('input', e => { const b = e.target.nextElementSibling; if (b?.dataset?.gerak === undefined || !e.target.matches('input')) return; b.dataset.gerak = e.target.value; b.hidden = !cariGerak(e.target.value).length; });
 const SPORT_IC = { sprint: '⚡', endurance: '🏃', renang: '🏊', permainan: '⚽', beladiri: '🥋', raket: '🏸', umum: '🏅' };
 
 // ---------- util UI ----------
@@ -57,11 +63,11 @@ function renderNav() {
   const u = store.user, r = location.hash || '#/';
   const cur = h => r.startsWith(h) ? ' aria-current="page"' : '';
   $('#menu').innerHTML = u
-    ? `<li><a href="#/dasbor"${cur('#/dasbor')}>Rencana saya</a></li><li><a href="#/tutorial"${cur('#/tutorial')}>Tutorial</a></li><li><a href="#/harga"${cur('#/harga')}>Harga</a></li>
+    ? `<li><a href="#/dasbor"${cur('#/dasbor')}>Rencana saya</a></li><li><a href="#/gerakan"${cur('#/gerakan')}>Gerakan</a></li><li><a href="#/tutorial"${cur('#/tutorial')}>Tutorial</a></li><li><a href="#/harga"${cur('#/harga')}>Harga</a></li>
        ${u.admin ? `<li><a href="#/admin"${cur('#/admin')}>Admin</a></li>` : ''}
        <li><a href="#/akun"${cur('#/akun')} style="display:flex;align-items:center;gap:8px">${u.photo ? `<img class="avatar" src="${esc(u.photo)}" alt="" referrerpolicy="no-referrer">` : ''}<span>${esc(u.name.split(' ')[0])}</span> <span class="badge ${store.isPro ? 'pro' : ''}">${store.isPro ? 'PRO' : 'Gratis'}</span></a></li>
        <li><a class="btn btn-primary btn-sm" href="#/baru">+ Rencana baru</a></li>`
-    : `<li><a href="#/#fitur">Fitur</a></li><li><a href="#/#cara">Cara kerja</a></li><li><a href="#/tutorial"${cur('#/tutorial')}>Tutorial</a></li><li><a href="#/harga"${cur('#/harga')}>Harga</a></li>
+    : `<li><a href="#/#fitur">Fitur</a></li><li><a href="#/#cara">Cara kerja</a></li><li><a href="#/gerakan"${cur('#/gerakan')}>Gerakan</a></li><li><a href="#/tutorial"${cur('#/tutorial')}>Tutorial</a></li><li><a href="#/harga"${cur('#/harga')}>Harga</a></li>
        <li><a href="#/masuk">Masuk</a></li><li><a class="btn btn-primary btn-sm" href="#/masuk">Mulai gratis</a></li>`;
   $('#banner').innerHTML = store.mode === 'local'
     ? `<div class="banner"><div class="wrap"><b>Mode perangkat.</b> Rencana tersimpan di browser ini saja. Login Google &amp; sinkron online aktif setelah server disambungkan.</div></div>` : '';
@@ -70,12 +76,12 @@ $('#burger').onclick = () => { const m = $('#menu'), o = !m.classList.contains('
 $('#menu').addEventListener('click', e => { if (e.target.closest('a')) $('#menu').classList.remove('open'); });
 
 const routes = [
-  [/^#?\/?$/, landing], [/^#\/#(\w+)$/, landing], [/^#\/masuk$/, masuk], [/^#\/dasbor$/, dasbor], [/^#\/baru$/, wizard], [/^#\/tutorial(?:\/(\w+))?$/, tutorial],
+  [/^#?\/?$/, landing], [/^#\/#(\w+)$/, landing], [/^#\/masuk$/, masuk], [/^#\/dasbor$/, dasbor], [/^#\/baru$/, wizard], [/^#\/tutorial(?:\/(\w+))?$/, tutorial], [/^#\/gerakan$/, gerakan],
   [/^#\/r\/([\w-]+)(?:\/(minggu|catatan|kondisi))?$/, editor], [/^#\/lihat\/([\w-]+)$/, lihat], [/^#\/cek\/([\w-]+)$/, cek], [/^#\/terima\/([\w-]+)$/, terima], [/^#\/harga$/, harga], [/^#\/akun$/, akun], [/^#\/admin$/, admin], [/^#\/sudah-bayar$/, sudahBayar],
 ];
 let cleanup = null;
 async function route() {
-  cleanup?.(); cleanup = null; document.getElementById('tutor')?.close();
+  cleanup?.(); cleanup = null; document.getElementById('tutor')?.close(); document.getElementById('gerak')?.close();
   $('#drawer').hidden = true; $('#modal').hidden = true;
   const h = location.hash || '#/';
   renderNav();
@@ -135,6 +141,7 @@ function landing(anchor) {
       <div class="card"><h3>Susun fase dan beban</h3><p class="muted">Pilih metode periodisasi. Fase, mesosiklus, volume, dan intensitas terhitung otomatis dan bisa diubah.</p></div>
       <div class="card"><h3>Periksa menu harian</h3><p class="muted">Tiap fase sudah berisi contoh sesi sesuai cabang. Sesuaikan dengan kemampuan atlet Anda.</p></div>
       <div class="card"><h3>Kirim ke atlet</h3><p class="muted">Bagikan program minggu ini lewat WhatsApp. Untuk klub atau KONI, unduh Excel atau cetak PDF.</p></div>
+      <div class="card"><h3>Peraga gerakan 3D</h3><p class="muted">170 gerakan bergerak dengan otot yang bekerja berwarna merah, lengkap dengan petunjuk dan kesalahan umum. <a href="#/gerakan">Lihat pustakanya</a></p></div>
       <div class="card"><h3>Cek kondisi</h3><p class="muted">Atlet melaporkan tidur, lelah, dan nyeri otot sebelum latihan, serta rasa berat sesudahnya.</p></div>
       <div class="card"><h3>Catat dan evaluasi</h3><p class="muted">Bandingkan rencana dengan kenyataan, pantau kenaikan beban, dan lihat perkembangan hasil tes.</p></div>
     </div></div></section>
@@ -435,8 +442,8 @@ async function wizard() {
     () => { const p = E.generate(d), f = p.phases[0]; return `<p class="muted">Ini menu untuk fase pertama, <b>${esc(f.label)}</b> (minggu 1–${f.len}). Menu fase berikutnya juga sudah terisi contoh dan diperiksa saat fasenya tiba.</p>
       ${d.menu.map((s, si) => `<details class="panel sesi" ${si === 0 || galat?.[1]?.includes(`[data-s="${si}"]`) ? 'open' : ''}><summary><b>${esc(s.title || 'Sesi tanpa judul')}</b><span class="tip">${esc(s.day)} · ${s.items.length} latihan</span></summary>
         <div class="sesi-kep"><label class="f"><span>Judul sesi</span><input class="in" data-s="${si}" data-k="title" value="${esc(s.title)}"></label><label class="f"><span>Hari</span><select class="in" data-s="${si}" data-k="day">${DAYS.map(h => `<option ${h === s.day ? 'selected' : ''}>${h}</option>`).join('')}</select></label></div>
-        <div class="sheet-wrap"><table class="prog menuh"><thead><tr><th>No</th>${MENU_KOLOM.map(c => `<th style="min-width:${c[2]}px">${c[1]}</th>`).join('')}<th></th></tr></thead><tbody>${s.items.map((it, r) => `<tr><td class="n">${r + 1}</td>${MENU_KOLOM.map(([k, l, , x]) => `<td data-l="${l}"><input class="in" data-s="${si}" data-r="${r}" data-k="${k}" value="${esc(it[k])}" aria-label="${l} ${r + 1}" ${x}></td>`).join('')}<td class="del"><button type="button" class="btn btn-ghost btn-icon" data-deli="${si}.${r}" aria-label="Hapus baris ${r + 1}">×</button></td></tr>`).join('')}</tbody></table></div>
-        <div class="toolbar sesi-kaki"><button type="button" class="btn btn-ghost btn-sm" data-addi="${si}">+ Tambah baris</button><button type="button" class="btn btn-danger btn-sm" data-dels="${si}">Hapus sesi</button></div></details>`).join('')}
+        <div class="sheet-wrap"><table class="prog menuh"><thead><tr><th>No</th>${MENU_KOLOM.map(c => `<th style="min-width:${c[2]}px">${c[1]}</th>`).join('')}<th></th></tr></thead><tbody>${s.items.map((it, r) => `<tr><td class="n">${r + 1}</td>${MENU_KOLOM.map(([k, l, , x]) => `<td data-l="${l}"><input class="in" data-s="${si}" data-r="${r}" data-k="${k}" value="${esc(it[k])}" aria-label="${l} ${r + 1}" ${x}>${k === 'latihan' ? tombolGerak(it[k], true) : ''}</td>`).join('')}<td class="del"><button type="button" class="btn btn-ghost btn-icon" data-deli="${si}.${r}" aria-label="Hapus baris ${r + 1}">×</button></td></tr>`).join('')}</tbody></table></div>
+        <div class="toolbar sesi-kaki"><button type="button" class="btn btn-ghost btn-sm" data-addi="${si}">+ Tambah baris</button>${tombolPustaka(si)}<button type="button" class="btn btn-danger btn-sm" data-dels="${si}">Hapus sesi</button></div></details>`).join('')}
       <button type="button" class="btn btn-ghost btn-sm" id="adds">+ Tambah sesi</button>
       <label class="cek"><input type="checkbox" name="menuOk" ${d.menuOk ? 'checked' : ''}><span>Menu ini sudah saya periksa ${wajib}<small>Sesuai dengan kemampuan atlet dan alat yang tersedia.</small></span></label>`; },
     () => {
@@ -482,6 +489,7 @@ async function wizard() {
     $('#addN')?.addEventListener('click', () => { d.norms.push({ name: '', value: '', unit: '' }); draw(`[data-n="${d.norms.length - 1}"]`); });
     const buka = () => $$('details.sesi').map(x => x.open), ubah = (fn, fokus) => { const o = buka(); fn(o); galat = null; draw(); $$('details.sesi').forEach((x, i) => x.open = !!o[i]); $(fokus)?.focus(); };
     $$('[data-addi]').forEach(b => b.onclick = () => { const s = +b.dataset.addi; ubah(() => d.menu[s].items.push({ fase: '', latihan: '', dosis: '', int: 70, rest: '', cue: '' }), `[data-s="${s}"][data-r="${d.menu[s].items.length}"]`); });
+    $$('[data-pustaka]').forEach(b => b.onclick = () => { const s = +b.dataset.pustaka; muatGerak(m => m.pilihGerak({ sport: d.sport, pilih: it => { ubah(() => d.menu[s].items.push(it), `[data-s="${s}"][data-r="${d.menu[s].items.length}"]`); toast('Gerakan ditambahkan'); } })); });
     $$('[data-deli]').forEach(b => b.onclick = () => { const [s, r] = b.dataset.deli.split('.').map(Number); ubah(() => d.menu[s].items.splice(r, 1), `[data-addi="${s}"]`); });
     $$('[data-dels]').forEach(b => b.onclick = async () => { const s = +b.dataset.dels; if (await confirmBox('Hapus sesi?', `“${d.menu[s].title}” dihapus dari menu ini.`, 'Hapus', true)) ubah(o => { d.menu.splice(s, 1); o.splice(s, 1); }, '#adds'); });
     $('#adds')?.addEventListener('click', () => ubah(o => { d.menu.push({ title: `Sesi ${d.menu.length + 1}`, day: 'Senin', items: [{ fase: 'Pemanasan', latihan: '', dosis: '', int: 60, rest: '', cue: '' }] }); o.push(true); }, `[data-s="${d.menu.length}"]`));
@@ -674,9 +682,9 @@ async function editor(id, param) {
           <span class="tip">${d ? cnsBadge(key === 'TR' && d.cns !== 'REST' ? 'LOW' : d.cns) : ''} target beban <b>${tgt}</b></span>
           <button class="btn btn-danger btn-sm" data-dels="${si}">Hapus sesi</button></div>
           <div class="sheet-wrap"><table class="prog menuh"><thead><tr><th>No</th><th style="min-width:150px">Bagian sesi</th><th style="min-width:220px">Latihan / drill</th><th style="min-width:110px">Dosis</th><th>Usaha %</th><th style="min-width:90px">Istirahat</th><th style="min-width:200px">Petunjuk / coaching cue</th><th></th></tr></thead><tbody>
-          ${s.items.map((it, ii) => { const c = (k, l, x = '') => `<td data-l="${l}"><input class="in" data-p="${pre}.items.${ii}.${k}" value="${esc(it[k])}" aria-label="${l} ${ii + 1}" ${x}></td>`; return `<tr><td class="n">${ii + 1}</td>${c('fase', 'Bagian')}${c('latihan', 'Latihan')}${c('dosis', 'Dosis')}${c('int', 'Usaha %', 'type="number" min="0" max="110" data-kind="num"')}${c('rest', 'Istirahat')}${c('cue', 'Petunjuk')}
+          ${s.items.map((it, ii) => { const c = (k, l, x = '') => `<td data-l="${l}"><input class="in" data-p="${pre}.items.${ii}.${k}" value="${esc(it[k])}" aria-label="${l} ${ii + 1}" ${x}></td>`; return `<tr><td class="n">${ii + 1}</td>${c('fase', 'Bagian')}${c('latihan', 'Latihan').replace('</td>', tombolGerak(it.latihan, true) + '</td>')}${c('dosis', 'Dosis')}${c('int', 'Usaha %', 'type="number" min="0" max="110" data-kind="num"')}${c('rest', 'Istirahat')}${c('cue', 'Petunjuk')}
             <td class="del"><button class="btn btn-ghost btn-icon" data-deli="${si}.${ii}" aria-label="Hapus baris">×</button></td></tr>`; }).join('')}
-          </tbody></table></div><div style="padding:10px 16px"><button class="btn btn-ghost btn-sm" data-addi="${si}">+ Tambah baris</button></div></div>`; }).join('') || '<div class="card muted">Belum ada sesi di fase ini.</div>'}`;
+          </tbody></table></div><div style="padding:10px 16px"><button class="btn btn-ghost btn-sm" data-addi="${si}">+ Tambah baris</button> ${tombolPustaka(si)}</div></div>`; }).join('') || '<div class="card muted">Belum ada sesi di fase ini.</div>'}`;
     } else if (view === 'minggu') {
       const w = selWeek, nw = E.nowWeek(plan);
       const ket = nw < 0 ? `Program dimulai ${E.fmtLong(E.parseDate(plan.start))}.` : nw >= plan.weeks ? 'Program ini sudah selesai.' : w === nw ? 'Minggu berjalan' : `<button class="linkish" id="wnow">Kembali ke minggu berjalan (${nw + 1})</button>`;
@@ -757,6 +765,7 @@ async function editor(id, param) {
     else if (b.id === 'addr') change(() => plan.results.push({ date: E.fmtISO(E.todayUTC()), athlete: plan.results.at(-1)?.athlete || '', name: '', value: '', unit: '' }));
     else if (b.dataset.delr) change(() => plan.results.splice(+b.dataset.delr, 1));
     else if (b.id === 'adds') change(() => menu.push({ title: `Sesi ${menu.length + 1}`, day: 'Senin', items: [{ fase: 'Pemanasan', latihan: '', dosis: '', int: 60, rest: '', cue: '' }] }));
+    else if (b.dataset.pustaka) { const s = +b.dataset.pustaka; muatGerak(m => m.pilihGerak({ sport: plan.sport, pilih: it => { change(() => menu[s].items.push(it)); toast('Gerakan ditambahkan'); } })); }
     else if (b.dataset.addi) change(() => menu[+b.dataset.addi].items.push({ fase: '', latihan: '', dosis: '', int: 80, rest: '', cue: '' }));
     else if (b.dataset.deli) { const [s, i] = b.dataset.deli.split('.').map(Number); change(() => menu[s].items.splice(i, 1)); }
     else if (b.dataset.dels) { const s = +b.dataset.dels; confirmBox('Hapus sesi?', `“${menu[s].title}” akan dihapus (bisa diurungkan).`, 'Hapus', true).then(ok => ok && change(() => plan.menus[phaseOf(selWeek).key].splice(s, 1))); }
@@ -969,6 +978,13 @@ async function tutorial(kode) {
   app.innerHTML = '<div class="loading">Memuat tutorial…</div>'; let m;
   try { m = await muatTutor(); } catch (e) { console.error(e); app.innerHTML = '<div class="page"><div class="wrap card empty"><h2>Tutorial gagal dimuat</h2><p class="muted">Periksa koneksi internet, lalu muat ulang halaman ini.</p></div></div>'; return; }
   cleanup = m.halaman(app, kode, { mulai: store.user ? '#/baru' : '#/masuk' });
+}
+
+// ---------- halaman pustaka gerakan ----------
+async function gerakan() {
+  app.innerHTML = '<div class="loading">Memuat pustaka gerakan…</div>';
+  try { const m = await import('./gerak/halaman.js'); if (location.hash === '#/gerakan') m.halaman(app); }
+  catch (e) { console.error(e); app.innerHTML = '<div class="page"><div class="wrap card empty"><h2>Pustaka gerakan gagal dimuat</h2><p class="muted">Periksa koneksi internet, lalu muat ulang halaman ini.</p></div></div>'; }
 }
 
 // ---------- halaman atlet (tautan baca-saja, tanpa login) ----------
