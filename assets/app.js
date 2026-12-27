@@ -6,6 +6,7 @@ import { DAYS, CNS } from './templates.js';
 import { weekData, weekHTML, encodeWeek, decodeWeek, weekImage, rentang } from './week.js';
 import { catatanHTML, summaryHTML, logFields, logged } from './catatan.js';
 import { cariGerak, tombolGerak } from './gerak/cocok.js';
+import { mulai as mulaiLuring, simpanPustaka, pasang, caraManual, bisaDitawarkan, terpasang, saatBerubah } from './pasang.js';
 import { semua, kondisiHTML, ringkasHTML, cekHTML, teksLapor, buat, gabung, cariLapor, status, TANYA, encodeCek, decodeCek, encodeLapor, decodeLapor } from './kondisi.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -20,7 +21,7 @@ const IKON_MAIN = '<svg viewBox="0 0 24 24" width="16" height="16" fill="current
 const tombolTutor = k => `<button type="button" class="btn btn-sm btn-tutor no-print ${tutorSudah()[k] ? '' : 'baru-tutor'}" data-tutor="${k}">${IKON_MAIN}Lihat caranya</button>`;
 document.addEventListener('click', e => { const b = e.target.closest('[data-tutor]'); if (!b) return; b.classList.remove('baru-tutor'); muatTutor().then(m => m.buka(b.dataset.tutor)).catch(err => { console.error(err); toast('Tutorial gagal dimuat. Periksa koneksi internet.'); }); });
 // ---------- peraga gerakan (dimuat saat dibutuhkan) ----------
-const muatGerak = f => import('./gerak/halaman.js').then(f).catch(err => { console.error(err); toast('Peraga gerakan gagal dimuat. Periksa koneksi internet.'); });
+const muatGerak = f => import('./gerak/halaman.js').then(m => { f(m); simpanPustaka(); }).catch(err => { console.error(err); toast('Peraga gerakan gagal dimuat. Periksa koneksi internet.'); });
 const tombolPustaka = s => `<button type="button" class="btn btn-ghost btn-sm" data-pustaka="${s}">+ Tambah dari pustaka gerakan</button>`;
 document.addEventListener('click', e => { const b = e.target.closest('[data-gerak]'); if (b) { e.preventDefault(); muatGerak(m => m.bukaTeks(b.dataset.gerak)); } });
 document.addEventListener('input', e => { const b = e.target.nextElementSibling; if (b?.dataset?.gerak === undefined || !e.target.matches('input')) return; b.dataset.gerak = e.target.value; b.hidden = !cariGerak(e.target.value).length; });
@@ -70,8 +71,39 @@ function renderNav() {
     : `<li><a href="#/#fitur">Fitur</a></li><li><a href="#/#cara">Cara kerja</a></li><li><a href="#/gerakan"${cur('#/gerakan')}>Gerakan</a></li><li><a href="#/tutorial"${cur('#/tutorial')}>Tutorial</a></li><li><a href="#/harga"${cur('#/harga')}>Harga</a></li>
        <li><a href="#/masuk">Masuk</a></li><li><a class="btn btn-primary btn-sm" href="#/masuk">Mulai gratis</a></li>`;
   $('#banner').innerHTML = store.mode === 'local'
-    ? `<div class="banner"><div class="wrap"><b>Mode perangkat.</b> Rencana tersimpan di browser ini saja. Login Google &amp; sinkron online aktif setelah server disambungkan.</div></div>` : '';
+    ? `<div class="banner"><div class="wrap"><b>Mode perangkat.</b> Rencana tersimpan di browser ini saja. Login Google &amp; sinkron online aktif setelah server disambungkan.</div></div>` : luringHTML();
 }
+// ---------- tanpa internet ----------
+function luringHTML() {
+  const n = store.tunda, mati = navigator.onLine === false;
+  if (mati) return `<div class="banner luring"><div class="wrap"><b>Tidak ada internet.</b> ${store.user ? `Rencana tetap bisa dibuka dan diubah. ${n ? `${n} rencana menunggu dikirim.` : 'Perubahan dikirim saat internet kembali.'}` : 'Beberapa halaman belum bisa dibuka.'}</div></div>`;
+  return n ? `<div class="banner luring"><div class="wrap"><b>${n} rencana belum terkirim.</b> Perubahannya aman di perangkat ini. <button type="button" class="btn btn-ghost btn-sm" data-kirim>Kirim sekarang</button></div></div>` : '';
+}
+let tundaT;
+const segarBanner = () => { if (store.mode === 'local') return; $('#banner').innerHTML = luringHTML(); const s = $('#ss'), id = location.hash.match(/^#\/r\/([\w-]+)/)?.[1]; if (s && id && /^✓/.test(s.textContent)) s.textContent = tersimpan(id); };
+const tersimpan = id => store.tertunda(id) ? '✓ Tersimpan di perangkat ini' : '✓ Tersimpan';
+$('#banner').addEventListener('click', async e => { const b = e.target.closest('[data-kirim]'); if (!b) return; b.disabled = true; b.textContent = 'Mengirim…'; await store.kirimSekarang(); segarBanner(); toast(store.tunda ? 'Belum terkirim. Coba lagi saat sinyal lebih baik.' : 'Semua perubahan terkirim'); });
+for (const n of ['online', 'offline', 'cp-tunda']) window.addEventListener(n, () => { clearTimeout(tundaT); tundaT = setTimeout(segarBanner, n === 'cp-tunda' ? 300 : 0); });
+window.addEventListener('cp-terkirim', () => { if (location.hash === '#/dasbor' && $('#modal').hidden && !document.querySelector('dialog[open]')) dasbor(); });
+window.addEventListener('cp-bentrok', e => {
+  if ($('#ss') && location.hash.startsWith('#/r/' + e.detail.id)) location.hash = '#/r/' + e.detail.baru;
+  setTimeout(() => toast('Rencana ini juga diubah di perangkat lain. Keduanya disimpan: cek “perubahan dari perangkat ini” di Rencana saya.', { label: 'Lihat', run: () => { location.hash = '#/dasbor'; } }), 600);
+});
+window.addEventListener('cp-keluar', () => { if (!tanpaLogin()) route(); });
+// ---------- pasang di layar HP ----------
+const TUTUP_PASANG = 'cp.pasang';
+function pasangHTML(diAkun) {
+  if (terpasang()) return diAkun ? '<p class="small muted">Coach Planner sudah terpasang di perangkat ini.</p>' : '';
+  if (!diAkun) { try { if (localStorage.getItem(TUTUP_PASANG)) return ''; } catch { } if (!bisaDitawarkan()) return ''; }
+  return `<div class="card pasang-kartu"><img src="assets/ikon/ikon-192.png" alt="" width="52" height="52"><div><b>Pasang Coach Planner di layar utama</b><span class="small muted">Dibuka seperti aplikasi biasa. Rencana dan peraga gerakan tetap bisa dilihat saat sinyal jelek.</span></div><div class="toolbar"><button type="button" class="btn btn-primary btn-sm" data-pasang>Pasang</button>${diAkun ? '' : '<button type="button" class="btn btn-ghost btn-sm" data-pasang-nanti>Nanti saja</button>'}</div></div>`;
+}
+const gambarPasang = () => $$('[data-tempat-pasang]').forEach(x => { x.innerHTML = pasangHTML(x.dataset.tempatPasang === 'akun'); });
+saatBerubah(gambarPasang);
+document.addEventListener('click', async e => {
+  if (e.target.closest('[data-pasang-nanti]')) { try { localStorage.setItem(TUTUP_PASANG, '1'); } catch { } gambarPasang(); toast('Bisa dipasang kapan saja dari halaman Akun saya.'); return; }
+  if (!e.target.closest('[data-pasang]')) return;
+  if (!await pasang()) modal(`<h2>Pasang di layar utama</h2>${caraManual(IN_APP)}<div class="acts"><button class="btn btn-primary" data-close>Mengerti</button></div>`);
+});
 $('#burger').onclick = () => { const m = $('#menu'), o = !m.classList.contains('open'); m.classList.toggle('open', o); $('#burger').setAttribute('aria-expanded', o); };
 $('#menu').addEventListener('click', e => { if (e.target.closest('a')) $('#menu').classList.remove('open'); });
 
@@ -124,7 +156,7 @@ function landing(anchor) {
       ['M12 2l3 7h7l-5.5 4 2 7L12 16l-6.5 4 2-7L2 9h7z', 'Kalender lomba', 'Tandai lomba utama dan lomba antara, geser ke minggu lain, dan beban di sekitarnya ikut menyesuaikan.'],
       ['M4 6h16M4 12h10M4 18h7', 'Komponen biomotor', 'Kekuatan, kecepatan, daya tahan, dan teknik/taktik dengan contoh isi per cabang: atletik, renang, permainan, bela diri, raket.'],
       ['M12 3v12m0 0l-4-4m4 4l4-4M4 21h16', 'Ekspor Excel & PDF', 'File .xlsx berwarna lengkap dengan sel gabung, rumus beban, dan grafik. Atau cetak langsung ke PDF A4.'],
-      ['M5 11V7a7 7 0 0114 0v4M4 11h16v10H4z', 'Tersimpan di akun Anda', 'Masuk dengan Google, simpan banyak rencana untuk atlet dan tim yang berbeda, buka dari HP maupun laptop.'],
+      ['M5 11V7a7 7 0 0114 0v4M4 11h16v10H4z', 'Tersimpan di akun Anda', 'Masuk dengan Google, simpan banyak rencana untuk atlet dan tim yang berbeda, buka dari HP maupun laptop. Bisa dipasang di layar HP dan dibuka saat sinyal jelek.'],
       ['M4 5h16v15H4zM4 10h16M9 3v4M15 3v4M8 14h3', 'Menu harian per fase', 'Contoh sesi berbeda untuk tiap fase dan tiap cabang olahraga, dari persiapan umum sampai transisi. Tinggal disesuaikan.'],
       ['M12 3v12M7 8l5-5 5 5M5 14v6h14v-6', 'Bagikan ke atlet', 'Program minggu ini terkirim lewat WhatsApp sebagai tautan atau gambar. Atlet tidak perlu mendaftar.'],
       ['M4 20V10M10 20V4M16 20v-8M3 20h18', 'Catatan dan hasil tes', 'Catat sesi terlaksana, kehadiran, dan hasil tes, lalu lihat rencana berdampingan dengan kenyataan.'],
@@ -291,8 +323,13 @@ function akun() {
     <div class="card"><p><b>${esc(u.name)}</b><br><span class="muted">${esc(u.email || 'Akun perangkat')}</span></p>
     <p>Paket: <span class="badge ${store.isPro ? 'pro' : ''}">${store.isPro ? 'PRO' : 'Gratis'}</span>${u.proUntil ? ` <span class="small muted">${store.isPro ? 'berlaku sampai' : 'Pro berakhir'} ${E.fmtLong(new Date(u.proUntil))}</span>` : ''}</p>${proNotice()}
     <p class="small muted">ID akun: <code>${esc(u.uid)}</code></p>
-    <div class="toolbar">${u.admin ? '<a class="btn btn-primary" href="#/admin">Buka Admin</a>' : ''}${store.isPro ? '' : '<a class="btn btn-primary" href="#/harga">Upgrade ke Pro</a>'}<button class="btn btn-ghost" id="out">Keluar</button></div></div></div></div>`;
-  $('#out').onclick = async () => { await store.signOut(); location.hash = '#/'; };
+    <div class="toolbar">${u.admin ? '<a class="btn btn-primary" href="#/admin">Buka Admin</a>' : ''}${store.isPro ? '' : '<a class="btn btn-primary" href="#/harga">Upgrade ke Pro</a>'}<button class="btn btn-ghost" id="out">Keluar</button></div></div>
+    <div data-tempat-pasang="akun" style="margin-top:16px">${pasangHTML(true)}</div></div></div>`;
+  $('#out').onclick = async () => {
+    if (store.tunda) { toast('Mengirim perubahan terakhir…'); await store.kirimSekarang(); }
+    if (store.tunda && !await confirmBox('Keluar sekarang?', 'Ada perubahan rencana yang belum terkirim karena internet. Perubahan itu tetap aman di perangkat ini dan dikirim saat Anda masuk lagi dengan akun yang sama.', 'Keluar')) return;
+    try { await store.signOut(); location.hash = '#/'; } catch (e) { toast(e.message); }
+  };
 }
 
 // pengingat masa aktif Pro: mulai 14 hari sebelum habis, dan 60 hari setelah habis
@@ -308,7 +345,7 @@ function drafHTML() {
 }
 async function dasbor() {
   if (needLogin()) return;
-  app.innerHTML = `<div class="page"><div class="wrap"><div class="page-head"><div><span class="eyebrow">Dasbor</span><h1>Rencana saya</h1></div><button class="btn btn-primary" id="new">+ Rencana baru</button></div>${proNotice()}${drafHTML()}<div id="list" class="loading">Memuat rencana…</div></div></div>`;
+  app.innerHTML = `<div class="page"><div class="wrap"><div class="page-head"><div><span class="eyebrow">Dasbor</span><h1>Rencana saya</h1></div><button class="btn btn-primary" id="new">+ Rencana baru</button></div>${proNotice()}<div data-tempat-pasang="dasbor">${pasangHTML()}</div>${drafHTML()}<div id="list" class="loading">Memuat rencana…</div></div></div>`;
   $('#new').onclick = newPlan;
   $('#drx') && ($('#drx').onclick = async () => { if (await confirmBox('Hapus isian ini?', 'Isian yang belum selesai dihapus. Rencana yang sudah jadi tidak berubah.', 'Hapus', true)) { hapusDraf(); $('.draf-kartu').remove(); } });
   let list = [];
@@ -331,7 +368,7 @@ async function dasbor() {
   $$('[data-del]').forEach(b => b.onclick = async () => {
     const p = list.find(x => x.id === b.dataset.del);
     if (!await confirmBox('Hapus rencana?', `“${p.title}” akan dihapus permanen dan tidak bisa dikembalikan.`, 'Hapus', true)) return;
-    await store.remove(p.id); toast('Rencana dihapus'); dasbor();
+    try { await store.remove(p.id); } catch (e) { console.error(e); return toast(e.message + '. Coba lagi saat ada sinyal.'); } toast('Rencana dihapus'); dasbor();
   });
   $$('[data-dup]').forEach(b => b.onclick = async () => {
     if (!store.isPro) return paywall('Duplikat rencana adalah fitur Pro');
@@ -340,7 +377,7 @@ async function dasbor() {
   });
 }
 async function newPlan() {
-  if (!store.isPro) { const n = (await store.list()).length; if (n >= CONFIG.freePlans) return paywall(`Paket Gratis hanya ${CONFIG.freePlans} rencana`); }
+  if (!store.isPro) { let n; try { n = (await store.list()).length; } catch { return toast('Internet sedang tidak lancar. Coba lagi sebentar.'); } if (n >= CONFIG.freePlans) return paywall(`Paket Gratis hanya ${CONFIG.freePlans} rencana`); }
   location.hash = '#/baru';
 }
 
@@ -357,7 +394,8 @@ const TUJUAN = [['fisik', 'Persiapan fisik'], ['teknik', 'Persiapan teknik'], ['
 
 async function wizard() {
   if (needLogin()) return;
-  if (!store.isPro && (await store.list()).length >= CONFIG.freePlans) { location.hash = '#/dasbor'; setTimeout(() => paywall(`Paket Gratis hanya ${CONFIG.freePlans} rencana`), 50); return; }
+  let jumlah = 0; if (!store.isPro) try { jumlah = (await store.list()).length; } catch { location.hash = '#/dasbor'; return; }
+  if (!store.isPro && jumlah >= CONFIG.freePlans) { location.hash = '#/dasbor'; setTimeout(() => paywall(`Paket Gratis hanya ${CONFIG.freePlans} rencana`), 50); return; }
   const kosong = () => {
     const today = new Date(), st = E.mondayOf(E.addDays(new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())), 7));
     return { sport: '', sportName: '', athlete: '', coach: store.user.name !== 'Pelatih (perangkat ini)' ? store.user.name : '', target: '', longTarget: '',
@@ -515,21 +553,22 @@ async function editor(id, param) {
   if (needLogin()) return;
   app.innerHTML = `<div class="loading">Memuat rencana…</div>`;
   let plan;
-  try { plan = await store.get(id); } catch (e) { console.error(e); }
+  let putus = false; try { plan = await store.get(id); } catch (e) { console.error(e); putus = true; }
+  if (putus) { app.innerHTML = `<div class="page"><div class="wrap empty card"><h2>Rencana belum bisa dibuka</h2><p class="muted">Internet sedang tidak lancar dan rencana ini belum tersimpan di perangkat ini. Sambungkan internet, lalu coba lagi.</p><div class="toolbar" style="justify-content:center"><button class="btn btn-primary" id="ulang">Coba lagi</button><a class="btn btn-ghost" href="#/dasbor">Kembali ke dasbor</a></div></div></div>`; $('#ulang').onclick = route; return; }
   if (!plan) { app.innerHTML = `<div class="page"><div class="wrap empty card"><h2>Rencana tidak ditemukan</h2><a class="btn btn-primary" href="#/dasbor">Kembali ke dasbor</a></div></div>`; return; }
   plan.id = id; E.ensureExtras(plan);
   const hist = []; let saveT, dirty = false;
   const snapshot = () => { hist.push(JSON.stringify({ ...plan, lapor: undefined })); if (hist.length > 60) hist.shift(); $('#undo') && ($('#undo').disabled = false); };
   const persist = () => {
     dirty = true; $('#ss').textContent = 'Menyimpan…'; clearTimeout(saveT); renderAlur();
-    saveT = setTimeout(async () => { try { await store.save(plan); dirty = false; $('#ss').textContent = '✓ Tersimpan'; } catch (e) { console.error(e); $('#ss').textContent = '⚠ Gagal menyimpan'; } }, 700);
+    saveT = setTimeout(async () => { try { await store.save(plan); dirty = false; $('#ss').textContent = tersimpan(plan.id); } catch (e) { console.error(e); $('#ss').textContent = '⚠ Gagal menyimpan'; } }, 700);
   };
   const change = (fn, { structural = false } = {}) => { snapshot(); fn(); persist(); renderAll(); if (structural) toast('Struktur diubah.', { label: 'Sesuaikan beban otomatis', run: () => change(() => E.autoLoad(plan)) }); };
   let editSeries = 'vol';
 
   app.innerHTML = `<div class="page"><div class="wrap">
     <div class="ed-head"><div><a href="#/dasbor" class="small no-print" style="text-decoration:none">← Rencana saya</a><h1 id="ttl"></h1><div class="ed-meta" id="meta"></div></div>
-      <div class="toolbar"><span class="save-state" id="ss">✓ Tersimpan</span>
+      <div class="toolbar"><span class="save-state" id="ss">${tersimpan(id)}</span>
         <span id="tutr"></span>
         <button class="btn btn-ghost btn-sm" id="undo" disabled title="Urungkan (Ctrl+Z)">↶ Urungkan</button>
         <button class="btn btn-ghost btn-sm" id="info">Info & label</button>
@@ -983,7 +1022,7 @@ async function tutorial(kode) {
 // ---------- halaman pustaka gerakan ----------
 async function gerakan() {
   app.innerHTML = '<div class="loading">Memuat pustaka gerakan…</div>';
-  try { const m = await import('./gerak/halaman.js'); if (location.hash === '#/gerakan') m.halaman(app); }
+  try { const m = await import('./gerak/halaman.js'); if (location.hash === '#/gerakan') m.halaman(app); simpanPustaka(); }
   catch (e) { console.error(e); app.innerHTML = '<div class="page"><div class="wrap card empty"><h2>Pustaka gerakan gagal dimuat</h2><p class="muted">Periksa koneksi internet, lalu muat ulang halaman ini.</p></div></div>'; }
 }
 
@@ -1074,6 +1113,7 @@ async function admin() {
 }
 
 // ---------- mulai ----------
+mulaiLuring();
 store.onUser(() => renderNav());
 window.addEventListener('cp-auth-error', e => toast('Gagal masuk: ' + (e.detail?.code || e.detail?.message || 'coba lagi')));
 window.addEventListener('hashchange', route);

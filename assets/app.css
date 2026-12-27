@@ -65,6 +65,10 @@ textarea.in{min-height:80px;resize:vertical}
   .menu .btn{margin-top:10px}
 }
 .banner{background:#fff9db;border-bottom:1px solid #ffe066;color:#5c4400;font-size:.88rem;padding:8px 0}
+/* tanpa internet & pemasangan */
+.luring{background:#fff3e0;border-color:#ffcc80}.luring .btn{padding:4px 12px;min-height:36px}
+.pasang-kartu{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:16px}.pasang-kartu>div:not(.toolbar){flex:1;min-width:200px}.pasang-kartu b,.pasang-kartu span{display:block}.pasang-kartu img{border-radius:12px}
+.cara-pasang{padding-left:1.3em;margin:12px 0}.cara-pasang li{margin:8px 0}
 .banner .wrap{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 
 /* landing */
