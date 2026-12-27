@@ -4,7 +4,7 @@
 const SIMPAN = 'cp-1', TUNGGU = 3000;
 const A = n => '/assets/' + n;
 const INTI = ['/', '/config.js', '/manifest.webmanifest', A('app.css'), A('tutor.css'), A('gerak/cocok.js'), A('ikon/ikon-192.png'),
-  ...['app', 'catatan', 'chart', 'engine', 'export', 'grafik-excel', 'kondisi', 'linked', 'menus', 'notif-beli', 'pasang', 'salinan', 'store', 'templates', 'tutor-isi', 'tutor', 'week'].map(n => A(n + '.js'))];
+  ...['app', 'catatan', 'chart', 'engine', 'export', 'grafik-excel', 'kondisi', 'latihan', 'linked', 'menus', 'notif-beli', 'pasang', 'salinan', 'store', 'templates', 'tutor-isi', 'tutor', 'week'].map(n => A(n + '.js'))];
 const FB = 'https://www.gstatic.com/firebasejs/10.12.2/';
 const LUAR = [FB + 'firebase-app.js', FB + 'firebase-auth.js', FB + 'firebase-firestore.js'];
 const TETAP = /^https:\/\/(www\.gstatic\.com\/firebasejs|cdnjs\.cloudflare\.com\/ajax\/libs|fonts\.gstatic\.com)\//; // alamat berversi, isinya tidak berubah

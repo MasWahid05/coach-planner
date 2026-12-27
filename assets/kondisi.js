@@ -86,6 +86,6 @@ export function cekHTML(info, nama) {
     <button class="btn btn-primary" style="width:100%">Lanjut</button></form><div id="cekh"></div>
     <p class="small muted center" style="margin-top:14px">Laporan dikirim lewat WhatsApp Anda sendiri dan tidak disimpan di situs ini.</p></div></div>`;
 }
-export function teksLapor(x, url) {
-  return `Laporan ${x.k === 'k' ? 'kondisi' : 'sesudah latihan'} · ${x.n} · ${E.fmtLong(E.parseDate(x.d))}\n${x.k === 'k' ? jawab(x) : `Rasa berat ${x.rpe} dari 10 · ${x.min} menit`}${x.note ? `\nCatatan: ${x.note}` : ''}\n\nUntuk pelatih, ketuk untuk menyimpan:\n${url}`;
+export function teksLapor(x, url, sesi = '') { // url kosong = tautan program lama yang belum membawa id rencana
+  return `Laporan ${x.k === 'k' ? 'kondisi' : 'sesudah latihan'} · ${x.n} · ${E.fmtLong(E.parseDate(x.d))}${sesi ? `\nSesi: ${sesi}` : ''}\n${x.k === 'k' ? jawab(x) : `Rasa berat ${x.rpe} dari 10 · ${x.min} menit`}${x.note ? `\nCatatan: ${x.note}` : ''}${url ? `\n\nUntuk pelatih, ketuk untuk menyimpan:\n${url}` : ''}`;
 }

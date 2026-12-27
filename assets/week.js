@@ -14,7 +14,7 @@ export function weekData(plan, w) {
   const ph = plan.phases[E.segAt(plan.phases, w)], start = E.weekDate(plan, w), menu = plan.menus?.[ph.key] || [];
   const evs = plan.events.filter(e => e.week === w), main = plan.events.find(e => e.main);
   return {
-    title: plan.title, athlete: plan.athlete || '', coach: plan.coach || '', start: E.fmtISO(start), w: w + 1, W: plan.weeks,
+    id: plan.id || '', title: plan.title, athlete: plan.athlete || '', coach: plan.coach || '', start: E.fmtISO(start), w: w + 1, W: plan.weeks,
     phase: ph.label, key: ph.key, meso: plan.meso[E.segAt(plan.meso, w)].label, vol: plan.vol[w], int: plan.int[w],
     test: plan.tests.includes(w) ? 1 : 0, camp: plan.camps.includes(w) ? 1 : 0,
     main: main && main.week >= w ? [main.name, main.week - w] : null,
@@ -43,6 +43,7 @@ export function weekHTML(d, { editable = false } = {}) {
       const head = `<span class="wk-date"><b>${DAYS[i]}</b><small>${tgl(dt)}</small></span><span class="wk-title">${now ? '<em>Hari ini</em>' : ''}${esc(judul)}</span>${CNS_LABEL[x.cns] ? `<span class="cns cns-${x.cns.toLowerCase()}">${CNS_LABEL[x.cns]}</span>` : ''}`;
       if (!x.ses.length) return `<div class="wk-day ${now ? 'now' : ''} ${x.ev.length ? 'race' : ''}"><div class="wk-head">${head}</div></div>`;
       return `<details class="wk-day ${now ? 'now' : ''}" ${now || (!inWeek && i === d.days.findIndex(q => q.ses.length)) ? 'open' : ''}><summary class="wk-head">${head}</summary>
+        <button type="button" class="btn btn-primary wk-mulai no-print" data-latih="${i}"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg><span>Mulai latihan</span></button>
         ${x.tgt ? `<p class="tip">Target beban hari ini ${+x.tgt}%. Angka “usaha” di tiap latihan adalah persen dari kemampuan maksimal.</p>` : ''}
         ${x.ses.map(s => `${x.ses.length > 1 ? `<h4>${esc(s[0])}</h4>` : ''}<ol>${s[1].map(it => `<li><small>${esc(it[0])}</small><b>${esc(it[1])}</b><span>${[it[2], +it[3] ? `usaha ${+it[3]}%` : '', it[4] && it[4] !== '—' ? 'istirahat ' + it[4] : ''].filter(Boolean).map(esc).join(' · ')}</span>${it[5] ? `<i>${esc(it[5])}</i>` : ''}${tombolGerak(it[1])}</li>`).join('')}</ol>`).join('')}</details>`;
     }).join('')}</div>`;
@@ -54,15 +55,15 @@ const b64 = u8 => { let s = ''; u8.forEach(b => s += String.fromCharCode(b)); re
 const unb64 = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 const pipe = async (u8, T, mode) => new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(new T(mode))).arrayBuffer());
 export async function encodeWeek(d, brand) {
-  const raw = new TextEncoder().encode(JSON.stringify([1, KEYS.map(k => d[k]), d.days.map(x => [x.cns, x.tgt, x.ev, x.fokus, x.ses]), brand ? 1 : 0]));
+  const raw = new TextEncoder().encode(JSON.stringify([1, KEYS.map(k => d[k]), d.days.map(x => [x.cns, x.tgt, x.ev, x.fokus, x.ses]), brand ? 1 : 0, d.id || '']));
   try { return 'z' + b64(await pipe(raw, CompressionStream, 'deflate-raw')); } catch { return 'j' + b64(raw); }
 }
 export async function decodeWeek(s) {
   let u = unb64(s.slice(1)); if (s[0] === 'z') u = await pipe(u, DecompressionStream, 'deflate-raw');
-  const [v, a, days, brand] = JSON.parse(new TextDecoder().decode(u)); if (v !== 1 || days.length !== 7) throw new Error('format');
+  const [v, a, days, brand, id] = JSON.parse(new TextDecoder().decode(u)); if (v !== 1 || days.length !== 7) throw new Error('format');
   const d = Object.fromEntries(KEYS.map((k, i) => [k, a[i]]));
   if (!/^\d{4}-\d\d-\d\d$/.test(d.start)) throw new Error('format');
-  d.days = days.map(([cns, tgt, ev, fokus, ses]) => ({ cns, tgt, ev, fokus, ses })); d.brand = !!brand; return d;
+  d.days = days.map(([cns, tgt, ev, fokus, ses]) => ({ cns, tgt, ev, fokus, ses })); d.brand = !!brand; d.id = /^[\w-]{1,60}$/.test(id || '') ? id : ''; return d;
 }
 
 // ---------- gambar (PNG) untuk WhatsApp ----------

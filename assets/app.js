@@ -25,6 +25,12 @@ const muatGerak = f => import('./gerak/halaman.js').then(m => { f(m); simpanPust
 const tombolPustaka = s => `<button type="button" class="btn btn-ghost btn-sm" data-pustaka="${s}">+ Tambah dari pustaka gerakan</button>`;
 document.addEventListener('click', e => { const b = e.target.closest('[data-gerak]'); if (b) { e.preventDefault(); muatGerak(m => m.bukaTeks(b.dataset.gerak)); } });
 document.addEventListener('input', e => { const b = e.target.nextElementSibling; if (b?.dataset?.gerak === undefined || !e.target.matches('input')) return; b.dataset.gerak = e.target.value; b.hidden = !cariGerak(e.target.value).length; });
+// ---------- mode latihan (dimuat saat dibutuhkan) ----------
+let mingguTampil = null;
+const muatLatih = () => import('./latihan.js');
+const tandaLanjut = async () => { if (!mingguTampil) return; try { if (!localStorage.getItem('cp.latih')) return $$('[data-latih] span').forEach(s => { s.textContent = 'Mulai latihan'; }); } catch { return; } const m = await muatLatih(), d = mingguTampil; $$('[data-latih]').forEach(b => { b.querySelector('span').textContent = m.adaLanjutan(d, +b.dataset.latih) ? 'Lanjutkan latihan' : 'Mulai latihan'; }); };
+document.addEventListener('click', e => { const b = e.target.closest('[data-latih]'); if (!b || !mingguTampil) return; const d = mingguTampil; muatLatih().then(m => { m.mulai(d, +b.dataset.latih, { toast }); simpanPustaka(); }).catch(err => { console.error(err); toast('Mode latihan gagal dimuat. Periksa koneksi internet.'); }); });
+window.addEventListener('cp-latih', () => tandaLanjut());
 const SPORT_IC = { sprint: '⚡', endurance: '🏃', renang: '🏊', permainan: '⚽', beladiri: '🥋', raket: '🏸', umum: '🏅' };
 
 // ---------- util UI ----------
@@ -113,7 +119,7 @@ const routes = [
 ];
 let cleanup = null;
 async function route() {
-  cleanup?.(); cleanup = null; document.getElementById('tutor')?.close(); document.getElementById('gerak')?.close();
+  cleanup?.(); cleanup = null; document.getElementById('tutor')?.close(); document.getElementById('gerak')?.close(); document.getElementById('latih')?.close(); mingguTampil = null;
   $('#drawer').hidden = true; $('#modal').hidden = true;
   const h = location.hash || '#/';
   renderNav();
@@ -158,7 +164,7 @@ function landing(anchor) {
       ['M12 3v12m0 0l-4-4m4 4l4-4M4 21h16', 'Ekspor Excel & PDF', 'File .xlsx berwarna lengkap dengan sel gabung, rumus beban, dan grafik. Atau cetak langsung ke PDF A4.'],
       ['M5 11V7a7 7 0 0114 0v4M4 11h16v10H4z', 'Tersimpan di akun Anda', 'Masuk dengan Google, simpan banyak rencana untuk atlet dan tim yang berbeda, buka dari HP maupun laptop. Bisa dipasang di layar HP dan dibuka saat sinyal jelek.'],
       ['M4 5h16v15H4zM4 10h16M9 3v4M15 3v4M8 14h3', 'Menu harian per fase', 'Contoh sesi berbeda untuk tiap fase dan tiap cabang olahraga, dari persiapan umum sampai transisi. Tinggal disesuaikan.'],
-      ['M12 3v12M7 8l5-5 5 5M5 14v6h14v-6', 'Bagikan ke atlet', 'Program minggu ini terkirim lewat WhatsApp sebagai tautan atau gambar. Atlet tidak perlu mendaftar.'],
+      ['M12 3v12M7 8l5-5 5 5M5 14v6h14v-6', 'Bagikan ke atlet', 'Program minggu ini terkirim lewat WhatsApp. Atlet dituntun satu gerakan demi satu gerakan, lengkap dengan peraga 3D dan waktu istirahat, tanpa mendaftar.'],
       ['M4 20V10M10 20V4M16 20v-8M3 20h18', 'Catatan dan hasil tes', 'Catat sesi terlaksana, kehadiran, dan hasil tes, lalu lihat rencana berdampingan dengan kenyataan.'],
       ['M3 12h4l3-8 4 16 3-8h4', 'Tiga metode periodisasi', 'Pilih linier, blok, atau bergelombang. Volume dan intensitas tiap minggu dihitung sesuai metode dan lomba Anda.'],
       ['M12 21s-7-4.6-9.3-9A5.2 5.2 0 0112 6a5.2 5.2 0 019.3 6C19 16.4 12 21 12 21z', 'Laporan kondisi atlet', 'Atlet mengisi lima pertanyaan singkat dari HP tanpa mendaftar. Anda langsung tahu siapa yang perlu perhatian.'],
@@ -728,9 +734,9 @@ async function editor(id, param) {
       const w = selWeek, nw = E.nowWeek(plan);
       const ket = nw < 0 ? `Program dimulai ${E.fmtLong(E.parseDate(plan.start))}.` : nw >= plan.weeks ? 'Program ini sudah selesai.' : w === nw ? 'Minggu berjalan' : `<button class="linkish" id="wnow">Kembali ke minggu berjalan (${nw + 1})</button>`;
       vo.innerHTML = `<div class="panel wk"><div class="wk-nav"><button class="btn btn-ghost btn-icon" id="wprev" aria-label="Minggu sebelumnya" ${w ? '' : 'disabled'}>◀</button><div><h2>Minggu ${w + 1} <small>dari ${plan.weeks}</small></h2><span class="tip">${rentang(E.weekDate(plan, w))} · ${ket}</span></div><button class="btn btn-ghost btn-icon" id="wnext" aria-label="Minggu berikutnya" ${w < plan.weeks - 1 ? '' : 'disabled'}>▶</button></div>
-        ${weekHTML(weekData(plan, w))}
+        ${weekHTML(mingguTampil = weekData(plan, w))}
         ${nw >= 0 && nw < plan.weeks ? ringkasHTML(plan) : ''}<div class="wk-acts no-print"><button class="btn btn-primary" id="share">Bagikan ke atlet</button><button class="btn btn-ghost" id="tomenu">Ubah menu</button></div></div>
-        <div class="panel no-print"><div class="panel-head"><h2>Catat pelaksanaan minggu ${w + 1}</h2></div><div style="padding:14px 16px">${logFields(plan, w)}</div></div>`;
+        <div class="panel no-print"><div class="panel-head"><h2>Catat pelaksanaan minggu ${w + 1}</h2></div><div style="padding:14px 16px">${logFields(plan, w)}</div></div>`; tandaLanjut();
     } else if (view === 'kondisi') vo.innerHTML = kondisiHTML(plan);
     else if (view === 'catatan') { vo.innerHTML = catatanHTML(plan, selWeek, weekOpts(selWeek)); showLog(); }
   }
@@ -753,7 +759,7 @@ async function editor(id, param) {
     if (periksaDulu(selWeek)) return;
     const d = weekData(plan, selWeek), brand = store.limits().watermark, url = location.origin + '/#/lihat/' + await encodeWeek(d, brand);
     const text = `Program latihan minggu ${d.w} (${rentang(E.parseDate(d.start))})\n${plan.title}`;
-    modal(`<h2>Bagikan ke atlet</h2><p class="muted">Program minggu ${d.w} dikirim seperti keadaannya sekarang. Kalau nanti Anda ubah, bagikan lagi.</p>
+    modal(`<h2>Bagikan ke atlet</h2><p class="muted">Program minggu ${d.w} dikirim seperti keadaannya sekarang. Atlet cukup menekan <b>Mulai latihan</b>, dan hasilnya dibalas lewat WhatsApp. Kalau nanti Anda ubah, bagikan lagi.</p>
       <div class="share-acts"><a class="btn btn-primary" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(text + '\n' + url)}">Kirim tautan lewat WhatsApp</a><button class="btn btn-ghost" id="sh-img">Kirim sebagai gambar</button><button class="btn btn-ghost" id="sh-copy">Salin tautan</button><a class="btn btn-ghost" target="_blank" rel="noopener" href="${url}">Lihat seperti atlet</a></div>
       <p class="small muted" style="margin:14px 0 0">Siapa pun yang punya tautan bisa membacanya, tetapi tidak bisa mengubah rencana Anda. Catatan pelaksanaan dan hasil tes tidak ikut dikirim.</p>
       <div class="acts"><button class="btn btn-ghost" data-close>Tutup</button></div>`, m => {
@@ -1029,8 +1035,8 @@ async function gerakan() {
 // ---------- halaman atlet (tautan baca-saja, tanpa login) ----------
 async function lihat(kode) {
   let d; try { d = await decodeWeek(kode); app.innerHTML = `<div class="page"><div class="wrap" style="max-width:720px"><span class="eyebrow">Program latihan</span><h1 style="font-size:1.6rem;margin-bottom:4px">${esc(d.title)}</h1>
-    <p class="muted">Minggu ${+d.w} dari ${+d.W} · ${rentang(E.parseDate(d.start))}${d.coach ? ' · Pelatih: ' + esc(d.coach) : ''}</p><div class="panel wk">${weekHTML(d)}</div>
-    ${d.brand ? '<p class="small muted center">Dibuat dengan <a href="#/">Coach Planner</a></p>' : ''}</div></div>`; }
+    <p class="muted">Minggu ${+d.w} dari ${+d.W} · ${rentang(E.parseDate(d.start))}${d.coach ? ' · Pelatih: ' + esc(d.coach) : ''}</p><p class="note small">Tekan <b>Mulai latihan</b> di harinya. Gerakan, hitungan set, dan waktu istirahat ditampilkan satu per satu.</p><div class="panel wk">${weekHTML(d)}</div>
+    ${d.brand ? '<p class="small muted center">Dibuat dengan <a href="#/">Coach Planner</a></p>' : ''}</div></div>`; mingguTampil = d; tandaLanjut(); }
   catch (e) { console.warn(e); app.innerHTML = '<div class="page"><div class="wrap card empty"><h2>Tautan tidak lengkap</h2><p class="muted">Minta pelatih mengirim ulang tautan programnya, lalu buka dari pesan aslinya.</p></div></div>'; }
 }
 
