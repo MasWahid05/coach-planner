@@ -31,3 +31,5 @@
 .pk-isi b,.pk-isi span,.pk-isi small{display:block;line-height:1.4}.pk-isi span{font-size:.93rem;color:#334155}.pk-isi small{color:var(--muted)}.pk-isi .btn-gerak{margin:0}
 .pk-kaki{position:sticky;bottom:0;background:var(--surface);padding:12px 0 4px}.pk-kaki .btn{width:100%;min-height:52px}
 @media(max-width:600px){.pk-isi li{grid-template-columns:76px 1fr}.pk-isi img{width:76px}.pk-isi .btn-gerak{grid-column:2;justify-self:start}}
+.gk-kartukan{width:100%;margin-top:8px}.kt-ket{margin:0 0 12px}.kt-isi img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:12px;margin-bottom:14px}
+#kartu{max-width:720px}.kt-kaki{position:sticky;bottom:0;display:flex;gap:10px;background:var(--surface);padding:10px 0 4px}.kt-kaki .btn{flex:1;min-height:52px}

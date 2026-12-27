@@ -2,6 +2,7 @@
 import { DASARAN, KATEGORI, ALAT, TEMPO, daftarTempo, buatVarian, cari, JUMLAH, namaVarian, bacaVarian, saranUntuk, DUKUNG, CABANG } from './gerak-data.js';
 import { cariGerak } from './cocok.js';
 import { PAKET, untukCabang, masukkan } from './paket.js';
+import { bukaKartu } from './kartu.js';
 const DI = new URL('.', import.meta.url).href;
 if (!document.querySelector('link[data-gerak-css]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = DI + 'gerak.css'; l.dataset.gerakCss = 1; document.head.append(l); }
 const FASE = { PU: 'Persiapan umum', PK: 'Persiapan khusus', PRA: 'Prakompetisi', KOM: 'Kompetisi', TR: 'Transisi' };
@@ -55,7 +56,7 @@ function rinci(d, ids, { teks = '', pilih, kembali, balik = '← Pustaka' } = {}
       ${T.length > 1 ? `<fieldset><legend>Gaya ulangan</legend>${T.map(t => `<button type="button" data-tempo="${t}" aria-pressed="${t === tempo}">${TEMPO[t]}</button>`).join('')}</fieldset>` : ''}
       <p class="gk-ya"><b>Lakukan</b> ${g.c}</p><p class="gk-tdk"><b>Hindari</b> ${g.h}</p>
       <dl><dt>Saran awal</dt><dd>${s.dosis}${s.rest !== '—' ? `, istirahat ${s.rest}` : ''}, usaha ${s.int}%</dd><dt>Mendukung</dt><dd>${dk.join(', ')}</dd><dt>Cocok di fase</dt><dd>${s.f.map(x => FASE[x]).join(', ')}</dd></dl>
-      ${pilih ? `<button type="button" class="btn btn-primary gk-pakai">Tambahkan ke menu</button>` : ''}`;
+      ${pilih ? `<button type="button" class="btn btn-primary gk-pakai">Tambahkan ke menu</button>` : ''}<button type="button" class="btn btn-ghost gk-kartukan">Buat kartu gerakan</button>`;
   };
   const susun = () => { d.scrollTop = 0;
     set(g.id); tutupP();
@@ -71,6 +72,7 @@ function rinci(d, ids, { teks = '', pilih, kembali, balik = '← Pustaka' } = {}
     else if (D.tab) { set(D.tab); d.querySelectorAll('[data-tab]').forEach(x => x.setAttribute('aria-pressed', x === b)); if (P) P.sudutku = undefined; else d.querySelector('.gk-layar img').src = foto(g.id); gambar(); tayang(); }
     else if (D.alat) { alat = D.alat; gambar(); tayang(); d.querySelector(`[data-alat="${alat}"]`).focus(); } else if (D.tempo) { tempo = D.tempo; gambar(); tayang(); d.querySelector(`[data-tempo="${tempo}"]`).focus(); }
     else if (D.main !== undefined) { if (P) main(!P.jalan); } else if (D.pelan !== undefined) { pelan = !pelan; b.setAttribute('aria-pressed', pelan); P?.laju(pelan ? .4 : 1); } else if (D.az !== undefined) { if (P) { P.sudutku = +D.az; P.sudut(+D.az); } }
+    else if (b.classList.contains('gk-kartukan')) { const s = saranUntuk(g); if (P) main(false); bukaKartu({ judul: g.n, items: [{ latihan: namaVarian(g, alat, tempo), dosis: s.dosis, int: s.int, rest: s.rest, cue: g.c }] }); }
     else if (b.classList.contains('gk-pakai')) { const s = saranUntuk(g); pilih({ fase: s.fase, latihan: namaVarian(g, alat, tempo), dosis: s.dosis, int: s.int, rest: s.rest, cue: g.c.replace(/\.$/, '') }); d.close(); }
   };
   susun();
@@ -84,7 +86,7 @@ export function pilihGerak({ sport, pilih }) {
 }
 
 // ---------- paket latihan ----------
-export { masukkan };
+export { masukkan, bukaKartu };
 const nBaris = p => `${p.menit} menit · ${p.isi.length} gerakan · ${p.alat}`;
 export const isiPaket = p => `<ol class="pk-isi">${p.isi.map(x => `<li><img src="${foto(x.id)}" alt="" width="90" height="75" loading="lazy"><div><b>${x.latihan}</b><span>${x.dosis}${x.rest !== '—' ? ` · istirahat ${x.rest}` : ''} · usaha ${x.int}%</span><small>${x.cue}</small></div><button type="button" class="btn-gerak" data-lihat="${x.id}" data-nama="${x.latihan}">Lihat gerakan</button></li>`).join('')}</ol>`;
 export function pilihPaket({ sport, pilih }) {
@@ -94,12 +96,13 @@ export function pilihPaket({ sport, pilih }) {
     d.innerHTML = `${kepala('Pilih paket latihan')}<p class="muted pk-ket">Semua gerakan, set, dan waktu istirahat langsung masuk ke sesi. Baris yang sudah ada tidak berubah.</p><div class="pk-grid">${untukCabang(sport).map(p => `<button type="button" class="pk-kartu" data-paket="${p.id}"><span class="pk-foto">${p.isi.slice(0, 3).map(x => `<img src="${foto(x.id)}" alt="" width="90" height="75" loading="lazy">`).join('')}</span><span class="badge">${p.jenis}</span><b>${p.nama}</b><small>${nBaris(p)}<br>${p.tingkat}${p.cocok.includes(sport) ? ' · cocok untuk cabang ini' : ''}</small></button>`).join('')}</div>`; d.scrollTop = y;
   };
   const satu = p => {
-    d.innerHTML = `${kepala('', true)}<span class="badge">${p.jenis}</span><h2 class="pk-judul">${p.nama}</h2><p class="muted">${nBaris(p)} · ${p.tingkat}</p><p>${p.tujuan}</p>${isiPaket(p)}<div class="pk-kaki"><button type="button" class="btn btn-primary" data-masuk>Masukkan ke sesi</button></div>`; d.scrollTop = 0;
+    d.innerHTML = `${kepala('', true)}<span class="badge">${p.jenis}</span><h2 class="pk-judul">${p.nama}</h2><p class="muted">${nBaris(p)} · ${p.tingkat}</p><p>${p.tujuan}</p><button type="button" class="btn btn-ghost btn-sm" data-kartu>Kartu gerakan</button>${isiPaket(p)}<div class="pk-kaki"><button type="button" class="btn btn-primary" data-masuk>Masukkan ke sesi</button></div>`; d.scrollTop = 0;
   };
   let kini = null; const klik = e => {
     const b = e.target.closest('button'); if (!b) return; const D = b.dataset;
     if (D.paket) { y = d.scrollTop; satu(kini = PAKET.find(p => p.id === D.paket)); } else if (D.balik !== undefined) semua();
     else if (D.lihat) { const s = d.scrollTop; rinci(d, [D.lihat], { teks: D.nama, balik: '← Kembali ke paket', kembali: () => { d.onclick = klik; satu(kini); d.scrollTop = s; } }); d.scrollTop = 0; }
+    else if (D.kartu !== undefined) bukaKartu({ judul: kini.nama, sub: nBaris(kini), items: kini.isi });
     else if (D.masuk !== undefined) { pilih(kini); d.close(); }
   };
   d.onclick = klik; semua();
